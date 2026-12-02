@@ -45,7 +45,7 @@ public sealed class HotKeyConfig
         => ctrl || alt || win || virtualKey is >= 0x7C and <= 0x87;
 }
 
-[JsonConverter(typeof(JsonStringEnumConverter))]
+[JsonConverter(typeof(JsonStringEnumConverter<AppTheme>))]
 public enum AppTheme
 {
     System,

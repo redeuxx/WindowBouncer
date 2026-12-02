@@ -1,8 +1,14 @@
 using System.IO;
 using System.IO.Enumeration;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace WindowBouncer.Settings;
+
+// Source-generated, so the trimmed publish keeps what serialization needs.
+[JsonSourceGenerationOptions(WriteIndented = true, PropertyNameCaseInsensitive = true)]
+[JsonSerializable(typeof(AppSettings))]
+internal sealed partial class SettingsJsonContext : JsonSerializerContext;
 
 public sealed class SettingsService
 {
@@ -11,12 +17,6 @@ public sealed class SettingsService
 
     private static readonly string SettingsPath =
         Path.Combine(SettingsDir, "settings.json");
-
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        WriteIndented = true,
-        PropertyNameCaseInsensitive = true
-    };
 
     public AppSettings Current { get; private set; } = new();
 
@@ -37,7 +37,7 @@ public sealed class SettingsService
             }
 
             var json = File.ReadAllText(SettingsPath);
-            Current = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions) ?? new AppSettings();
+            Current = JsonSerializer.Deserialize(json, SettingsJsonContext.Default.AppSettings) ?? new AppSettings();
         }
         catch
         {
@@ -60,7 +60,7 @@ public sealed class SettingsService
                 File.Copy(SettingsPath, SettingsPath + ".bad", overwrite: true);
                 _loadFailed = false;
             }
-            var json = JsonSerializer.Serialize(Current, JsonOptions);
+            var json = JsonSerializer.Serialize(Current, SettingsJsonContext.Default.AppSettings);
             // Write then rename, so a crash or power loss mid-write can't leave a truncated file.
             var tmp = SettingsPath + ".tmp";
             File.WriteAllText(tmp, json);
