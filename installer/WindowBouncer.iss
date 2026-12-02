@@ -39,6 +39,12 @@ ArchitecturesInstallIn64BitMode=x64compatible
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
+[Messages]
+; Run as administrator needs a folder only administrators can modify, which only the
+; all-users install provides. Say so where the choice is made.
+PrivilegesRequiredOverrideText1=%1 can be installed for all users (requires administrative privileges), or for you only.%n%nTo use the "Run as administrator" option, install for all users.
+PrivilegesRequiredOverrideText2=%1 can be installed for you only, or for all users (requires administrative privileges).%n%nTo use the "Run as administrator" option, install for all users.
+
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 Name: "startup"; Description: "Start WindowBouncer when Windows starts"; GroupDescription: "Additional settings:"
