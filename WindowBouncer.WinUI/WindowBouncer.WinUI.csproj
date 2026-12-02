@@ -90,7 +90,17 @@
     </ItemGroup>
   </Target>
 
-  <Target Name="CreateInstaller" AfterTargets="Publish" Condition="'$(PublishProfile)' == 'Release'">
+  <!-- Publish only adds and overwrites, so files a build no longer produces would ship again in
+       the installer and the MSIX. Empty the profiles' own folders first; a folder given with
+       -o is never deleted. -->
+  <Target Name="CleanProfilePublishDir" BeforeTargets="PrepareForPublish"
+          Condition="'$(PublishDir)' == 'bin\Release\net10.0-windows10.0.19041.0\win-x64\publish\' or '$(PublishDir)' == 'bin\Release\net10.0-windows10.0.19041.0\win-x64\publish-msix\'">
+    <RemoveDir Directories="$(PublishDir)" />
+  </Target>
+
+  <!-- The installer packs the profile's folder (SourceDir in WindowBouncer.iss), so skip it when
+       -o sent the output elsewhere. -->
+  <Target Name="CreateInstaller" AfterTargets="Publish" Condition="'$(PublishProfile)' == 'Release' and '$(PublishDir)' == 'bin\Release\net10.0-windows10.0.19041.0\win-x64\publish\'">
     <Warning Text="Skipping installer: Inno Setup not found at '$(InnoSetupCompiler)'. Install Inno Setup 6 or set the InnoSetupCompiler property." Condition="!Exists('$(InnoSetupCompiler)')" />
     <Exec Command="&quot;$(InnoSetupCompiler)&quot; /DAppVersion=$(Version) &quot;$(MSBuildThisFileDirectory)..\installer\WindowBouncer.iss&quot;" Condition="Exists('$(InnoSetupCompiler)')" />
   </Target>

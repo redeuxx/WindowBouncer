@@ -41,16 +41,12 @@ if ($DebugOnly) {
 # EXE INSTALLER
 
 if (-not $SkipExe) {
-    Write-Host "Publishing self-contained WinUI 3 build..."
-    dotnet publish $projectPath -c Release -p:PublishProfile=Release -p:Platform=x64
-    if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed" }
-
-    if (Test-Path $InnoSetupCompiler) {
-        Write-Host "Building EXE installer..."
-        & $InnoSetupCompiler /DAppVersion=$version "$root\installer\WindowBouncer.iss"
-        if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
-    } else {
-        Write-Warning "Inno Setup not found at '$InnoSetupCompiler'. Skipping EXE installer."
+    # The project's CreateInstaller target builds the installer after this publish.
+    Write-Host "Publishing self-contained WinUI 3 build and EXE installer..."
+    dotnet publish $projectPath -c Release -p:PublishProfile=Release -p:Platform=x64 "-p:InnoSetupCompiler=$InnoSetupCompiler"
+    if ($LASTEXITCODE -ne 0) { throw "dotnet publish or Inno Setup failed" }
+    if (-not (Test-Path $InnoSetupCompiler)) {
+        Write-Warning "Inno Setup not found at '$InnoSetupCompiler'. Skipped the EXE installer."
         Write-Warning "Install Inno Setup 6 or pass -InnoSetupCompiler to override the path."
     }
 }
