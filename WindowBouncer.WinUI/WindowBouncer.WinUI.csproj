@@ -47,6 +47,17 @@
     <PackageReference Include="Microsoft.WindowsAppSDK.Widgets" Version="2.7.*" ExcludeAssets="all" />
   </ItemGroup>
 
+  <!-- SatelliteResourceLanguages only covers .NET resource assemblies. The Windows App SDK
+       copies its native .mui string files for every language itself; keep only en-US, which
+       is also the fallback the system resource loader uses. -->
+  <Target Name="DropNonEnglishWindowsAppSDKMuiFiles" AfterTargets="AddMicrosoftWindowsAppSDKPayloadFilesFromComponents">
+    <ItemGroup>
+      <_NonEnglishMui Include="@(None)"
+                      Condition="'%(None.Extension)' == '.mui' and '%(None.RecursiveDir)' != '' and !$([System.String]::Copy('%(None.RecursiveDir)').ToLowerInvariant().StartsWith('en-us'))" />
+      <None Remove="@(_NonEnglishMui)" />
+    </ItemGroup>
+  </Target>
+
   <ItemGroup>
     <Content Include="Resources\appicon.ico">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
