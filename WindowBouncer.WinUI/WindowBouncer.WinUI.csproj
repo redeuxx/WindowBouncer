@@ -36,6 +36,17 @@
     <PackageReference Include="H.NotifyIcon.WinUI" Version="2.*" />
   </ItemGroup>
 
+  <!-- The Microsoft.WindowsAppSDK metapackage (also pulled in by H.NotifyIcon.WinUI) brings the
+       AI, ML, Search and Widgets components, about 45 MB the app never uses. Referencing them
+       directly with no assets keeps them out of the build. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK.AI" Version="2.7.*" ExcludeAssets="all" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.ML" Version="2.7.*" ExcludeAssets="all" />
+    <PackageReference Include="Microsoft.Windows.AI.MachineLearning" Version="2.5.*" ExcludeAssets="all" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Search" Version="2.7.*" ExcludeAssets="all" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Widgets" Version="2.7.*" ExcludeAssets="all" />
+  </ItemGroup>
+
   <ItemGroup>
     <Content Include="Resources\appicon.ico">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
