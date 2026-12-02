@@ -29,11 +29,66 @@ public static class WindowEnumerator
                 return true;
             var isMinimized = NativeMethods.IsIconic(hWnd);
 
-            windows.Add(new WindowInfo(hWnd, title, processName, pid, isMinimized));
+            // UWP apps (Settings, Calculator) draw inside a frame window that belongs to
+            // ApplicationFrameHost. Name the app inside it, so the list and excludes show and
+            // match the real app. Keep the frame's process when the app can't be found.
+            var appPid = pid;
+            if (string.Equals(processName, FrameHostProcessName, StringComparison.OrdinalIgnoreCase))
+            {
+                var hostedPid = GetHostedAppProcessId(hWnd, pid, title);
+                var hostedName = hostedPid == 0 ? string.Empty : GetProcessName(hostedPid);
+                if (hostedName.Length > 0)
+                {
+                    appPid = hostedPid;
+                    processName = hostedName;
+                }
+            }
+
+            windows.Add(new WindowInfo(hWnd, title, processName, appPid, isMinimized, pid));
             return true;
         }, 0);
 
         return windows.AsReadOnly();
+    }
+
+    public const string FrameHostProcessName = "ApplicationFrameHost";
+
+    private const string UwpContentWindowClass = "Windows.UI.Core.CoreWindow";
+
+    // The hosted app's content window is a child of the frame owned by another process. While
+    // the app is minimized, Windows moves it out of the frame to a top-level window with the
+    // same title, so look there next. That match is by title, so two UWP windows with the same
+    // title from different apps could swap names; match on the app's AUMID if that ever matters.
+    private static uint GetHostedAppProcessId(nint frame, uint framePid, string title)
+    {
+        uint found = 0;
+        NativeMethods.EnumChildWindows(frame, (child, _) =>
+        {
+            NativeMethods.GetWindowThreadProcessId(child, out uint childPid);
+            if (childPid == 0 || childPid == framePid)
+                return true;
+            found = childPid;
+            return false;
+        }, 0);
+        if (found != 0)
+            return found;
+
+        NativeMethods.EnumWindows((hWnd, _) =>
+        {
+            NativeMethods.GetWindowThreadProcessId(hWnd, out uint pid);
+            if (pid == 0 || pid == framePid || GetClassName(hWnd) != UwpContentWindowClass
+                || GetWindowTitle(hWnd) != title)
+                return true;
+            found = pid;
+            return false;
+        }, 0);
+        return found;
+    }
+
+    private static string GetClassName(nint hWnd)
+    {
+        var sb = new StringBuilder(256);
+        return NativeMethods.GetClassName(hWnd, sb, sb.Capacity) > 0 ? sb.ToString() : string.Empty;
     }
 
     private static bool IsTaskbarWindow(nint hWnd)

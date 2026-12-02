@@ -13,8 +13,12 @@ public sealed class WindowService(SettingsService settings)
         return Task.Run(() =>
         {
             var all = WindowEnumerator.GetVisibleWindows();
+            // UWP windows are listed under the app inside the frame; an older exclude of the
+            // frame host itself still hides them all.
             var filtered = all
-                .Where(w => !settings.IsExcluded(w.ProcessName, w.Title))
+                .Where(w => !settings.IsExcluded(w.ProcessName, w.Title)
+                         && !(w.WindowProcessId != w.ProcessId
+                              && settings.IsExcluded(WindowEnumerator.FrameHostProcessName, w.Title)))
                 .ToList();
             return (IReadOnlyList<WindowInfo>)filtered.AsReadOnly();
         });
@@ -60,7 +64,7 @@ public sealed class WindowService(SettingsService settings)
             if (inFlight is null || inFlight.IsCompleted)
             {
                 // Verify ownership before every send so a recycled HWND is never targeted
-                if (!OwnershipValid(window.Handle, window.ProcessId))
+                if (!OwnershipValid(window.Handle, window.WindowProcessId))
                     return false;
                 inFlight = SendCloseAsync(window.Handle, deadline);
             }
