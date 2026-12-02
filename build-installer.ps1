@@ -1,5 +1,9 @@
 param(
-    [string]$InnoSetupCompiler = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+    # Inno Setup installs to Program Files for all users, or %LOCALAPPDATA%\Programs for one.
+    [string]$InnoSetupCompiler = $(
+        $allUsers = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+        if (Test-Path $allUsers) { $allUsers } else { "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" }
+    ),
     [string]$MakeAppx = "",
     [switch]$SkipExe,
     [switch]$SkipMsix,

@@ -54,7 +54,9 @@
   </ItemGroup>
 
   <PropertyGroup>
-    <InnoSetupCompiler Condition="'$(InnoSetupCompiler)' == ''">C:\Program Files (x86)\Inno Setup 6\ISCC.exe</InnoSetupCompiler>
+    <!-- Inno Setup installs to Program Files for all users, or %LOCALAPPDATA%\Programs for one. -->
+    <InnoSetupCompiler Condition="'$(InnoSetupCompiler)' == '' and Exists('$(MSBuildProgramFiles32)\Inno Setup 6\ISCC.exe')">$(MSBuildProgramFiles32)\Inno Setup 6\ISCC.exe</InnoSetupCompiler>
+    <InnoSetupCompiler Condition="'$(InnoSetupCompiler)' == ''">$(LOCALAPPDATA)\Programs\Inno Setup 6\ISCC.exe</InnoSetupCompiler>
   </PropertyGroup>
 
   <!-- Runs before the XAML compiler's first pass, which also compiles the code. -->
