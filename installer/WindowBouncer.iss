@@ -22,7 +22,6 @@ AppUpdatesURL={#AppURL}
 ; Upgrades keep the folder of the existing install.
 DefaultDirName={autopf}\{#AppName}
 DisableProgramGroupPage=yes
-AppMutex=WindowBouncer_SingleInstance
 OutputDir=..\publish
 OutputBaseFilename=WindowBouncer-{#AppVersion}-setup
 SetupIconFile=..\WindowBouncer.WinUI\Resources\appicon.ico
@@ -126,8 +125,69 @@ begin
               'Uninstall it from Settings > Apps, then run Setup again.';
 end;
 
+// RUNNING COPIES
+// Setup and the uninstaller close running copies themselves instead of using AppMutex: that
+// check only asks the user to exit the app, and in a silent run it cancels, so unattended
+// upgrades failed whenever the app was running. It also missed 1.0.0 running elevated (its
+// mutex grants only Administrators) and a copy left running after Exit (mutex released).
+// Matches by image name, so it also closes other users' or dev copies; filter by path
+// through WMI if that ever matters.
+
+function WindowBouncerRunning: Boolean;
+var
+  ResultCode: Integer;
+begin
+  Result := Exec(ExpandConstant('{cmd}'),
+                 '/c tasklist /NH /FI "IMAGENAME eq {#AppExeName}" | find /I "{#AppExeName}"',
+                 '', SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0);
+end;
+
+// Silent: WizardSilent in Setup, UninstallSilent in the uninstaller (each fails in the other).
+function StopRunningCopies(Silent: Boolean): String;
+var
+  ResultCode, Waited: Integer;
+begin
+  Result := '';
+  if not WindowBouncerRunning then
+    Exit;
+  if (not Silent) and (MsgBox('WindowBouncer is still running and will be closed.',
+      mbConfirmation, MB_OKCANCEL) <> IDOK) then
+  begin
+    Result := 'Cancelled. Exit WindowBouncer, then try again.';
+    Exit;
+  end;
+  Exec('taskkill.exe', '/F /IM {#AppExeName}', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  // An elevated copy can only be ended from an elevated process.
+  if WindowBouncerRunning then
+    ShellExec('runas', 'taskkill.exe', '/F /IM {#AppExeName}', '', SW_HIDE,
+              ewWaitUntilTerminated, ResultCode);
+  // Termination is asynchronous; the files stay locked until the process is gone.
+  Waited := 0;
+  while WindowBouncerRunning and (Waited < 5000) do
+  begin
+    Sleep(250);
+    Waited := Waited + 250;
+  end;
+  if WindowBouncerRunning then
+    Result := 'WindowBouncer could not be closed. End WindowBouncer.exe in Task Manager, ' +
+              'then try again.';
+end;
+
+function InitializeUninstall: Boolean;
+var
+  Error: String;
+begin
+  Error := StopRunningCopies(UninstallSilent);
+  Result := Error = '';
+  if (not Result) and (not UninstallSilent) then
+    MsgBox(Error, mbError, MB_OK);
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
+  Result := StopRunningCopies(WizardSilent);
+  if Result <> '' then
+    Exit;
   if IsAdminInstallMode then
     Result := RemovePerUserInstall
   else if RegKeyExists(HKLM, UninstallKey) then

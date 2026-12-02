@@ -57,7 +57,7 @@ public partial class App : Application
         try
         {
             // An elevated token's default DACL grants only Administrators and SYSTEM, which hides
-            // the mutex from the unelevated installer's AppMutex check. Grant the user explicitly.
+            // the mutex from the user's unelevated processes. Grant the user explicitly.
             var security = new MutexSecurity();
             security.AddAccessRule(new MutexAccessRule(WindowsIdentity.GetCurrent().User!,
                 MutexRights.FullControl, AccessControlType.Allow));
