@@ -14,7 +14,6 @@ public sealed partial class MainWindow : Window
     public MainViewModel ViewModel { get; }
 
     private bool _closeToTray;
-    private bool _exiting;
 
     public MainWindow(MainViewModel viewModel)
     {
@@ -71,19 +70,15 @@ public sealed partial class MainWindow : Window
         AppWindow.GetFromWindowId(windowId).Move(new PointInt32(OffscreenSentinel, OffscreenSentinel));
     }
 
-    public void RequestExit()
-    {
-        _exiting = true;
-        Close();
-    }
-
+    // Never let the window close on its own: that leaves the tray icon, hotkey window and
+    // process running. Shutdown disposes them and ends the process.
     private void OnAppWindowClosing(AppWindow sender, AppWindowClosingEventArgs args)
     {
-        if (_closeToTray && !_exiting)
-        {
-            args.Cancel = true;
+        args.Cancel = true;
+        if (_closeToTray)
             HideToTray();
-        }
+        else
+            App.Shutdown();
     }
 
     public void HideToTray()

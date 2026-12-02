@@ -326,6 +326,8 @@ public partial class App : Application
         {
             ReleaseInstanceMutex();
         }
-        ((App)Current).Exit();
+        // Application.Exit can leave the process running with its hidden window, holding the
+        // install folder's files after the tray icon is gone. End it outright.
+        Environment.Exit(0);
     }
 }
