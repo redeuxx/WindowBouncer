@@ -117,31 +117,6 @@ public sealed partial class MainView : UserControl
 
     private void Settings_Click(object sender, RoutedEventArgs e) => App.ShowSettings();
 
-    private void HideToTray_Click(object sender, RoutedEventArgs e)
-    {
-        if (App.MainAppWindow is MainWindow mw)
-            mw.HideToTray();
-    }
-
-    private async void Exit_Click(object sender, RoutedEventArgs e)
-    {
-        var dialog = new ContentDialog
-        {
-            Title = "Exit WindowBouncer?",
-            Content = "Are you sure you want to completely exit WindowBouncer? Your global keyboard shortcut for closing windows will no longer work.",
-            PrimaryButtonText = "Exit",
-            CloseButtonText = "Cancel",
-            DefaultButton = ContentDialogButton.Close,
-            XamlRoot = this.XamlRoot
-        };
-
-        var result = await dialog.ShowAsync();
-        if (result == ContentDialogResult.Primary)
-        {
-            App.Shutdown();
-        }
-    }
-
     private void About_Click(object sender, RoutedEventArgs e)
     {
         if (AboutWindow.OpenInstance is not null)

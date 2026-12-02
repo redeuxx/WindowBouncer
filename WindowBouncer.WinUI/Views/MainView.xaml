@@ -65,15 +65,6 @@
                         Click="About_Click"
                         ToolTipService.ToolTip="About WindowBouncer"
                         Content="About"/>
-                <AppBarSeparator/>
-                <Button Style="{StaticResource ToolbarButtonStyle}"
-                        Click="HideToTray_Click"
-                        ToolTipService.ToolTip="Hide to system tray"
-                        Content="Minimize to Tray"/>
-                <Button Style="{StaticResource ToolbarButtonStyle}"
-                        Click="Exit_Click"
-                        ToolTipService.ToolTip="Exit WindowBouncer"
-                        Content="Exit"/>
             </StackPanel>
         </Border>
 
