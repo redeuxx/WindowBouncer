@@ -10,12 +10,11 @@ public static class WindowEnumerator
 
     public static IReadOnlyList<WindowInfo> GetVisibleWindows()
     {
-        var desktop = NativeMethods.GetDesktopWindow();
         var windows = new List<WindowInfo>();
 
         NativeMethods.EnumWindows((hWnd, _) =>
         {
-            if (!IsTaskbarWindow(hWnd, desktop))
+            if (!IsTaskbarWindow(hWnd))
                 return true;
 
             var title = GetWindowTitle(hWnd);
@@ -37,7 +36,7 @@ public static class WindowEnumerator
         return windows.AsReadOnly();
     }
 
-    private static bool IsTaskbarWindow(nint hWnd, nint desktop)
+    private static bool IsTaskbarWindow(nint hWnd)
     {
         if (!NativeMethods.IsWindowVisible(hWnd))
             return false;
@@ -49,6 +48,11 @@ public static class WindowEnumerator
 
         if ((exStyle & NativeMethods.WS_EX_APPWINDOW) != 0)
             return true;
+
+        // Owned windows (dialogs, or forms an app hides from the taskbar by giving them a hidden
+        // owner, like WinForms ShowInTaskbar = false) get no taskbar button.
+        if (NativeMethods.GetWindow(hWnd, NativeMethods.GW_OWNER) != 0)
+            return false;
 
         if ((exStyle & NativeMethods.WS_EX_TOOLWINDOW) != 0)
             return false;

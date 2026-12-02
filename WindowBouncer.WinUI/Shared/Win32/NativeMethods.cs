@@ -43,9 +43,6 @@ internal static class NativeMethods
     [DllImport("user32.dll")]
     public static extern nint GetWindowLongPtr(nint hWnd, int nIndex);
 
-    [DllImport("user32.dll")]
-    public static extern nint GetDesktopWindow();
-
     // DWM cloaked check — catches virtual-desktop windows that IsWindowVisible misses
     [DllImport("dwmapi.dll")]
     public static extern int DwmGetWindowAttribute(nint hwnd, uint dwAttribute, out int pvAttribute, uint cbAttribute);
