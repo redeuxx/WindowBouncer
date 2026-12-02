@@ -43,6 +43,12 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 Name: "startup"; Description: "Start WindowBouncer when Windows starts"; GroupDescription: "Additional settings:"
 
+[InstallDelete]
+; Upgrades copy over the old files and never remove any. Older builds shipped the app's
+; resources as resources.pri; current builds name it WindowBouncer.pri. The resource loader
+; prefers resources.pri, so a stale copy loads outdated XAML and the Settings window crashes.
+Type: files; Name: "{app}\resources.pri"
+
 [Files]
 ; Ship the entire published, self-contained WinUI 3 output (exe, .NET runtime, WindowsAppSDK, dependencies).
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
