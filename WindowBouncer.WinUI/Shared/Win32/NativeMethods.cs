@@ -56,20 +56,6 @@ internal static class NativeMethods
     public const uint DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
     public const uint DWMWA_CLOAKED = 14;
 
-    // WINDOW RECT / MONITOR
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool GetWindowRect(nint hWnd, out RECT lpRect);
-
-    [DllImport("user32.dll")]
-    public static extern nint MonitorFromWindow(nint hwnd, uint dwFlags);
-
-    public const uint MONITOR_DEFAULTTONEAREST = 2;
-
-    [StructLayout(LayoutKind.Sequential)]
-    public struct RECT { public int Left, Top, Right, Bottom; }
-
     // DPI
 
     [DllImport("user32.dll")]

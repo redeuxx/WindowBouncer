@@ -123,21 +123,6 @@ public sealed class TrayIconService : IDisposable
             ShowSettingsRequested?.Invoke(this, EventArgs.Empty);
         }));
 
-        // Runs on H.NotifyIcon's thread, where an unhandled exception kills the process.
-        var diagnostic = new PopupMenuItem("Dump Window Diagnostic...", (_, _) =>
-        {
-            try
-            {
-                var path = WindowEnumerator.DumpAllWindows();
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-                {
-                    FileName = path,
-                    UseShellExecute = true
-                });
-            }
-            catch { }
-        });
-
         var exit = new PopupMenuItem("Exit", (_, _) => RunOnUi(App.Shutdown));
 
         menu.Items.Add(showHide);
@@ -145,10 +130,6 @@ public sealed class TrayIconService : IDisposable
         menu.Items.Add(closeAll);
         menu.Items.Add(new PopupMenuSeparator());
         menu.Items.Add(settings);
-        // The dump goes to the Desktop, a path any same-user process can redirect. An elevated
-        // write there could be steered onto a protected file, so offer it only unelevated.
-        if (!ElevationService.IsElevated())
-            menu.Items.Add(diagnostic);
         menu.Items.Add(new PopupMenuSeparator());
         menu.Items.Add(exit);
 
