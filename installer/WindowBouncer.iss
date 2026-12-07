@@ -90,7 +90,7 @@ function WindowBouncerTaskExists: Boolean;
 var
   ResultCode: Integer;
 begin
-  Result := Exec('schtasks.exe', '/query /tn WindowBouncer', '', SW_HIDE,
+  Result := Exec(ExpandConstant('{sys}\schtasks.exe'), '/query /tn WindowBouncer', '', SW_HIDE,
                  ewWaitUntilTerminated, ResultCode) and (ResultCode = 0);
 end;
 
@@ -151,13 +151,15 @@ end;
 // mutex grants only Administrators) and a copy left running after Exit (mutex released).
 // Matches by image name, so it also closes other users' or dev copies; filter by path
 // through WMI if that ever matters.
+// System tools are called by full path, and cmd with /d (no HKCU AutoRun): Setup may be
+// elevated, and the current directory, PATH and HKCU belong to the unelevated user.
 
 function WindowBouncerRunning: Boolean;
 var
   ResultCode: Integer;
 begin
   Result := Exec(ExpandConstant('{cmd}'),
-                 '/c tasklist /NH /FI "IMAGENAME eq {#AppExeName}" | find /I "{#AppExeName}"',
+                 ExpandConstant('/d /s /c ""{sys}\tasklist.exe" /NH /FI "IMAGENAME eq {#AppExeName}" | "{sys}\find.exe" /I "{#AppExeName}""'),
                  '', SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0);
 end;
 
@@ -175,10 +177,10 @@ begin
     Result := 'Cancelled. Exit WindowBouncer, then try again.';
     Exit;
   end;
-  Exec('taskkill.exe', '/F /IM {#AppExeName}', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#AppExeName}', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   // An elevated copy can only be ended from an elevated process.
   if WindowBouncerRunning then
-    ShellExec('runas', 'taskkill.exe', '/F /IM {#AppExeName}', '', SW_HIDE,
+    ShellExec('runas', ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#AppExeName}', '', SW_HIDE,
               ewWaitUntilTerminated, ResultCode);
   // Termination is asynchronous; the files stay locked until the process is gone.
   Waited := 0;
@@ -232,9 +234,9 @@ begin
 
   if (CurUninstallStep = usUninstall) and WindowBouncerTaskExists then
   begin
-    if (not Exec('schtasks.exe', '/delete /tn WindowBouncer /f', '', SW_HIDE,
+    if (not Exec(ExpandConstant('{sys}\schtasks.exe'), '/delete /tn WindowBouncer /f', '', SW_HIDE,
                  ewWaitUntilTerminated, ResultCode)) or (ResultCode <> 0) then
-      ShellExec('runas', 'schtasks.exe', '/delete /tn WindowBouncer /f', '', SW_HIDE,
+      ShellExec('runas', ExpandConstant('{sys}\schtasks.exe'), '/delete /tn WindowBouncer /f', '', SW_HIDE,
                 ewWaitUntilTerminated, ResultCode);
   end;
 end;
