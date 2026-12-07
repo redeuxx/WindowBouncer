@@ -1,10 +1,12 @@
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Security;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
 using System.Xml.Linq;
+using Microsoft.Win32.SafeHandles;
 
 namespace WindowBouncer.Services;
 
@@ -20,6 +22,104 @@ internal static class ElevationService
         using var identity = WindowsIdentity.GetCurrent();
         return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
     }
+
+    // USER-RIGHTS FILE ACCESS
+    // Any same-user process can start the elevated instance through the task, and can swap a
+    // folder it owns for a junction or symlink, turning an elevated write there into an admin
+    // write to any file. RunAsUser runs action impersonating a copy of this process's token with
+    // the admin groups deny-only, no privileges and medium integrity, so files are reached with
+    // the user's own rights. Returns false, without running action, if that token can't be made.
+    public static unsafe bool RunAsUser(Action action)
+    {
+        using var self = WindowsIdentity.GetCurrent(
+            TokenAccessLevels.Duplicate | TokenAccessLevels.Query | TokenAccessLevels.AdjustDefault);
+
+        // UAC filters more than Administrators (Domain Admins, Backup Operators and others): deny
+        // every group the linked unelevated token lacks. With no linked token (UAC off), deny
+        // Administrators alone.
+        var deny = new HashSet<SecurityIdentifier> { new(WellKnownSidType.BuiltinAdministratorsSid, null) };
+        if (LinkedTokenGroups(self) is { } unelevated)
+            foreach (var g in self.Groups ?? [])
+                if (g is SecurityIdentifier s && !unelevated.Contains(s))
+                    deny.Add(s);
+
+        // Pinned SIDs: the deny list, then the medium integrity label, then the user (owner).
+        var sids = deny.Append(new SecurityIdentifier("S-1-16-8192")).Append(self.User!)
+            .Select(SidBytes).Select(b => GCHandle.Alloc(b, GCHandleType.Pinned)).ToArray();
+        SafeAccessTokenHandle token;
+        try
+        {
+            var denyList = sids[..deny.Count].Select(h => new SidAndAttributes { Sid = h.AddrOfPinnedObject() }).ToArray();
+            if (!CreateRestrictedToken(self.AccessToken, DisableMaxPrivilege, (uint)denyList.Length, denyList, 0, 0, 0, 0, out token))
+                return false;
+            var label = new SidAndAttributes { Sid = sids[^2].AddrOfPinnedObject(), Attributes = SeGroupIntegrity };
+            // The default owner is Administrators, which is deny-only now.
+            var owner = sids[^1].AddrOfPinnedObject();
+            if (!SetTokenInformation(token, TokenIntegrityLevel, (nint)(&label), (uint)(sizeof(SidAndAttributes) + ((byte[])sids[^2].Target!).Length))
+                || !SetTokenInformation(token, TokenOwner, (nint)(&owner), (uint)sizeof(nint)))
+            {
+                token.Dispose();
+                return false;
+            }
+        }
+        finally
+        {
+            foreach (var h in sids) h.Free();
+        }
+
+        using (token)
+            WindowsIdentity.RunImpersonated(token, action);
+        return true;
+    }
+
+    // Enabled groups of the unelevated token linked to this elevated one, or null if there is none.
+    private static HashSet<SecurityIdentifier>? LinkedTokenGroups(WindowsIdentity self)
+    {
+        // TOKEN_LINKED_TOKEN is a single handle, so the out handle is the whole buffer.
+        if (!GetTokenInformation(self.AccessToken, TokenLinkedToken, out var linked, (uint)nint.Size, out _))
+        {
+            linked.Dispose();
+            return null;
+        }
+        using (linked)
+        using (var identity = new WindowsIdentity(linked.DangerousGetHandle()))
+            return identity.Groups?.OfType<SecurityIdentifier>().ToHashSet();
+    }
+
+    private static byte[] SidBytes(SecurityIdentifier sid)
+    {
+        var bytes = new byte[sid.BinaryLength];
+        sid.GetBinaryForm(bytes, 0);
+        return bytes;
+    }
+
+    private const uint DisableMaxPrivilege = 0x1;
+    private const uint SeGroupIntegrity = 0x20;
+    private const int TokenOwner = 4;
+    private const int TokenLinkedToken = 19;
+    private const int TokenIntegrityLevel = 25;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SidAndAttributes
+    {
+        public nint Sid;
+        public uint Attributes;
+    }
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CreateRestrictedToken(SafeAccessTokenHandle existingToken, uint flags,
+        uint disableSidCount, SidAndAttributes[] sidsToDisable, uint deletePrivilegeCount, nint privilegesToDelete,
+        uint restrictedSidCount, nint sidsToRestrict, out SafeAccessTokenHandle newToken);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetTokenInformation(SafeAccessTokenHandle token, int infoClass, nint info, uint length);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetTokenInformation(SafeAccessTokenHandle token, int infoClass,
+        out SafeAccessTokenHandle linkedToken, uint length, out uint returnLength);
 
     // Returns true only when a task named TaskName exists AND its arguments reference
     // this executable, preventing a malicious same-named task from being launched elevated.

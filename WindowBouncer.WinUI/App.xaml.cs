@@ -90,6 +90,17 @@ public partial class App : Application
         }
 
 #if !DEBUG
+        // Started by the task but with a settings folder it won't touch, this instance runs on
+        // defaults (Run as administrator off), so the redirect below never cleans up. Remove the
+        // useless task here.
+        if (flags.HasFlag(CliFlag.FromTask) && !SettingsService.SupportsElevation && ElevationService.IsElevated())
+        {
+            ElevationService.UnregisterTask();
+            // The task passes /NOUI only when it provides autostart; hand that back to the Run key.
+            if (flags.HasFlag(CliFlag.NoUi))
+                SettingsViewModel.SetRegistryStartup(true);
+        }
+
         if (Settings.Current.RunAsAdmin && RedirectToElevatedInstance(flags))
         {
             Exit();
