@@ -117,7 +117,14 @@ begin
     Result := 'Setup was cancelled. The existing installation for your account was not changed.';
     Exit;
   end;
-  if not Exec(RemoveQuotes(Uninstaller), '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', '',
+  // A task left by an older per-user copy needs admin to delete. Delete it here, elevated, so
+  // the uninstaller below doesn't stop a silent install with a UAC prompt.
+  if WindowBouncerTaskExists then
+    Exec(ExpandConstant('{sys}\schtasks.exe'), '/delete /tn WindowBouncer /f', '', SW_HIDE,
+         ewWaitUntilTerminated, ResultCode);
+  // The uninstaller and its folder are writable by that user, and the path comes from HKCU.
+  // Run it as the user who started Setup, unelevated unless Setup itself was started elevated.
+  if not ExecAsOriginalUser(RemoveQuotes(Uninstaller), '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', '',
               SW_HIDE, ewWaitUntilTerminated, ResultCode) or (ResultCode <> 0) then
   begin
     Result := 'Setup could not remove the copy of WindowBouncer installed for your account. ' +
