@@ -17,6 +17,9 @@ internal static class ElevationService
     // Passed by the scheduled task so a relaunched instance knows not to redirect again.
     public const string FromTaskArg = "/FROMTASK";
 
+    // Full path, so neither the current directory nor an HKCU App Paths entry can supply it.
+    private static readonly string SchtasksPath = Path.Combine(Environment.SystemDirectory, "schtasks.exe");
+
     public static bool IsElevated()
     {
         using var identity = WindowsIdentity.GetCurrent();
@@ -133,7 +136,7 @@ internal static class ElevationService
 
             using var p = Process.Start(new ProcessStartInfo
             {
-                FileName = "schtasks.exe",
+                FileName = SchtasksPath,
                 Arguments = $"/query /tn \"{TaskName}\" /xml ONE",
                 UseShellExecute = false,
                 CreateNoWindow = true,
@@ -256,7 +259,9 @@ internal static class ElevationService
     // or registration fails.
     public static bool RegisterTask(string exePath, bool startWithWindows)
     {
-        if (!IsInstallLocationProtected(exePath))
+        // cmd expands %...% even inside quotes, so a '%' in the path would let a user-defined
+        // variable inject commands into the elevated task (see TASK XML).
+        if (exePath.Contains('%') || !IsInstallLocationProtected(exePath))
             return false;
 
         // Elevated, %TEMP% comes from HKCU, and a junction in it could be repointed between our
@@ -290,7 +295,7 @@ internal static class ElevationService
 
             using var p = Process.Start(new ProcessStartInfo
             {
-                FileName = "schtasks.exe",
+                FileName = SchtasksPath,
                 Arguments = $"/create /tn \"{TaskName}\" /xml \"{xmlPath}\" /f",
                 UseShellExecute = true,
                 Verb = "runas",
@@ -312,7 +317,7 @@ internal static class ElevationService
         {
             using var p = Process.Start(new ProcessStartInfo
             {
-                FileName = "schtasks.exe",
+                FileName = SchtasksPath,
                 Arguments = $"/delete /tn \"{TaskName}\" /f",
                 UseShellExecute = false,
                 CreateNoWindow = true
@@ -329,7 +334,7 @@ internal static class ElevationService
         {
             using var p = Process.Start(new ProcessStartInfo
             {
-                FileName = "schtasks.exe",
+                FileName = SchtasksPath,
                 Arguments = $"/run /tn \"{TaskName}\"",
                 UseShellExecute = false,
                 CreateNoWindow = true
@@ -345,10 +350,12 @@ internal static class ElevationService
     // The task runs with the user's environment, which any same-user process can set through
     // HKCU\Environment. Before starting the exe, clear the .NET runtime variables that load code
     // (profilers, diagnostic ports, custom GC, extra deps), turn runtime diagnostics off, and pin
-    // PATH to the system folders. /d on cmd already skips the user's AutoRun.
+    // PATH to the system folders. /d skips the user's AutoRun. /e:on and /v:off override HKCU
+    // EnableExtensions (without extensions every quoted set below fails silently) and
+    // DelayedExpansion (which would expand !...! in the path).
     // The command line must never contain '%': cmd expands %...% before running anything, and a
     // user-defined variable whose name matches the text between two '%' would inject commands.
-    // ponytail: known-vector list, not exhaustive; extend it if the runtime adds new load knobs.
+    // Known-vector list, not exhaustive; extend it if the runtime adds new load knobs.
     private static readonly string[] ClearedVariables =
     [
         "DOTNET_STARTUP_HOOKS", "DOTNET_ADDITIONAL_DEPS",
@@ -392,7 +399,7 @@ internal static class ElevationService
         // instead of failing on every fire. Runs elevated, so schtasks /delete needs no UAC.
         var appArgs = FromTaskArg + (startWithWindows ? " /NOUI" : string.Empty);
         var cmdLine =
-            $"""/d /c {ScrubEnvironment} & if exist "{exePath}" ( start "" "{exePath}" {appArgs} ) else ( schtasks /delete /tn "{TaskName}" /f )""";
+            $"""/d /e:on /v:off /c {ScrubEnvironment} & if exist "{exePath}" ( start "" "{exePath}" {appArgs} ) else ( "{SchtasksPath}" /delete /tn "{TaskName}" /f )""";
         var escapedCmdLine = SecurityElement.Escape(cmdLine)!;
         var cmdExe = SecurityElement.Escape(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "cmd.exe"))!;
 
