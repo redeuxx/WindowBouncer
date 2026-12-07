@@ -259,7 +259,18 @@ internal static class ElevationService
         if (!IsInstallLocationProtected(exePath))
             return false;
 
-        var xmlPath = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        // Elevated, %TEMP% comes from HKCU, and a junction in it could be repointed between our
+        // write and schtasks' read. Use the admin-only SystemTemp there, or Windows\Temp on builds
+        // without it, where users can't list the folder or touch files they didn't create.
+        var tempDir = Path.GetTempPath();
+        if (IsElevated())
+        {
+            var windows = Path.GetDirectoryName(Environment.SystemDirectory)!;
+            tempDir = Path.Combine(windows, "SystemTemp");
+            if (!Directory.Exists(tempDir))
+                tempDir = Path.Combine(windows, "Temp");
+        }
+        var xmlPath = Path.Combine(tempDir, Path.GetRandomFileName());
         try
         {
             var bytes = Encoding.Unicode.GetPreamble()
