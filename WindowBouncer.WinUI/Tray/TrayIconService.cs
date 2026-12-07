@@ -14,6 +14,7 @@ public sealed class TrayIconService : IDisposable
     private readonly TrayIconWithContextMenu _trayIcon;
     private readonly WindowService _windowService;
     private MainWindow? _mainWindow;
+    private nint _mainHwnd;
     private DispatcherQueue? _dispatcher;
     private Icon? _icon;
 
@@ -46,6 +47,7 @@ public sealed class TrayIconService : IDisposable
     public void SetMainWindow(MainWindow window)
     {
         _mainWindow = window;
+        _mainHwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
         _dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
     }
 
@@ -60,7 +62,14 @@ public sealed class TrayIconService : IDisposable
     private void OnMouseEvent(object? sender, H.NotifyIcon.Core.MessageWindow.MouseEventReceivedEventArgs e)
     {
         if (e.MouseEvent == MouseEvent.IconDoubleClick)
+        {
+            // Explorer lets this process take the foreground while it handles the click, so claim
+            // it right away here. Activate queued to the UI thread alone left an already open
+            // window behind whatever app was in front.
+            if (_mainHwnd != 0)
+                NativeMethods.SetForegroundWindow(_mainHwnd);
             RunOnUi(ShowMainWindow);
+        }
     }
 
     private void OnTaskbarCreated(object? sender, EventArgs e)
