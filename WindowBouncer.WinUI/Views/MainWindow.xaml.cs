@@ -13,6 +13,12 @@ public sealed partial class MainWindow : Window
 {
     public MainViewModel ViewModel { get; }
 
+    // First-launch outer size, in physical pixels (same units as AppWindow.Resize).
+    // Also the minimum: any narrower hides the list columns, and any shorter leaves
+    // little more than the title bar.
+    private const int DefaultWidth = 620;
+    private const int DefaultHeight = 520;
+
     private bool _closeToTray;
 
     public MainWindow(MainViewModel viewModel)
@@ -34,15 +40,19 @@ public sealed partial class MainWindow : Window
         }
         catch { }
 
-        appWindow.Resize(new SizeInt32 { Width = 620, Height = 520 });
+        if (appWindow.Presenter is OverlappedPresenter presenter)
+        {
+            presenter.PreferredMinimumWidth = DefaultWidth;
+            presenter.PreferredMinimumHeight = DefaultHeight;
+            presenter.IsMaximizable = false;
+        }
+
+        appWindow.Resize(new SizeInt32 { Width = DefaultWidth, Height = DefaultHeight });
 
         var work = DisplayArea.Primary.WorkArea;
         appWindow.Move(new PointInt32(
             work.X + (work.Width  - appWindow.Size.Width)  / 2,
             work.Y + (work.Height - appWindow.Size.Height) / 2));
-
-        if (appWindow.Presenter is OverlappedPresenter presenter)
-            presenter.IsMaximizable = false;
 
         appWindow.Closing += OnAppWindowClosing;
 
