@@ -155,10 +155,15 @@ public sealed class TrayIconService : IDisposable
     private static Icon CreateFallbackIcon()
     {
         using var bmp = new Bitmap(16, 16);
-        using var g   = Graphics.FromImage(bmp);
-        g.Clear(Color.FromArgb(0, 120, 212));
-        using var font = new Font("Arial", 9, System.Drawing.FontStyle.Bold);
-        g.DrawString("W", font, Brushes.White, -1f, 1f);
+        using var g = Graphics.FromImage(bmp);
+        g.Clear(Color.FromArgb(255, 59, 78, 204));
+        g.FillRectangle(Brushes.White, 2, 6, 8, 7);
+        using var title = new SolidBrush(Color.FromArgb(255, 198, 208, 224));
+        g.FillRectangle(title, 2, 6, 8, 2);
+        using var fly = new SolidBrush(Color.FromArgb(255, 255, 232, 163));
+        g.FillRectangle(fly, 8, 2, 6, 5);
+        using var flyTitle = new SolidBrush(Color.FromArgb(255, 232, 164, 28));
+        g.FillRectangle(flyTitle, 8, 2, 6, 2);
         return Icon.FromHandle(bmp.GetHicon());
     }
 

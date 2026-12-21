@@ -6,6 +6,12 @@
 
     <Grid Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
         <StackPanel Margin="32" VerticalAlignment="Center" Spacing="6">
+            <Image x:Name="AppIcon"
+                   Width="72"
+                   Height="72"
+                   HorizontalAlignment="Left"
+                   Stretch="Uniform"
+                   AutomationProperties.Name="WindowBouncer"/>
             <TextBlock Text="WindowBouncer" FontSize="22" FontWeight="SemiBold"/>
             <TextBlock x:Name="VersionText" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
             <TextBlock x:Name="BuildDateText" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>

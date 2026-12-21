@@ -1,6 +1,8 @@
 using System;
+using System.IO;
 using System.Reflection;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Windowing;
 using Windows.Graphics;
 using WinRT.Interop;
@@ -37,7 +39,7 @@ public sealed partial class AboutWindow : Window
 
         var dpi = NativeMethods.GetDpiForWindow(hwnd);
         var scale = dpi == 0 ? 1.0 : dpi / 96.0;
-        appWindow.Resize(new SizeInt32 { Width = (int)(380 * scale), Height = (int)(380 * scale) });
+        appWindow.Resize(new SizeInt32 { Width = (int)(380 * scale), Height = (int)(468 * scale) });
 
         if (Content is FrameworkElement root)
             root.RequestedTheme = ThemeService.CurrentIsDark ? ElementTheme.Dark : ElementTheme.Light;
@@ -46,6 +48,13 @@ public sealed partial class AboutWindow : Window
         var version = Assembly.GetExecutingAssembly().GetName().Version;
         VersionText.Text = $"Version {version?.Major}.{version?.Minor}.{version?.Build}";
         BuildDateText.Text = $"Built {BuildInfo.BuildDate}";
+
+        try
+        {
+            var iconPath = Path.Combine(AppContext.BaseDirectory, "Resources", "appicon.png");
+            AppIcon.Source = new BitmapImage(new Uri(iconPath));
+        }
+        catch { }
     }
 
     private void OK_Click(object sender, RoutedEventArgs e) => Close();
