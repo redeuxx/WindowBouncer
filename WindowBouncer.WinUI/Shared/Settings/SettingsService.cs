@@ -26,23 +26,48 @@ public sealed class SettingsService
 
     private static readonly bool IsElevated = WindowBouncer.Services.ElevationService.IsElevated();
 
+    // ELEVATED FILE ACCESS
+    // Elevated, the settings folder still belongs to the unelevated user, so files are read and
+    // written with their rights (see ElevationService.RunAsUser), and only on a drive-letter path:
+    // never a UNC share (loopback SMB may authenticate with more than those rights) or a
+    // \\?\GLOBALROOT path from a crafted HKCU value.
+    private static void AsUser(Action action)
+    {
+        if (!IsElevated)
+            action();
+        else if (!SupportsElevation || !WindowBouncer.Services.ElevationService.RunAsUser(action))
+            throw new UnauthorizedAccessException("The settings folder can't be used safely while elevated.");
+    }
+
+    // False when an elevated instance won't read or write the settings, so Run as administrator
+    // can't work (e.g. %APPDATA% redirected to a network share).
+    public static bool SupportsElevation { get; } = IsDriveLetterPath(SettingsDir);
+
+    private static bool IsDriveLetterPath(string path)
+    {
+        var full = Path.GetFullPath(path);
+        return full.Length >= 3 && char.IsAsciiLetter(full[0]) && full[1] == ':' && full[2] == '\\';
+    }
+
     public void Load()
     {
         try
         {
-            if (!File.Exists(SettingsPath))
+            string? json = null;
+            AsUser(() =>
             {
-                Current = new AppSettings();
-                return;
-            }
-
-            var json = File.ReadAllText(SettingsPath);
-            Current = JsonSerializer.Deserialize(json, SettingsJsonContext.Default.AppSettings) ?? new AppSettings();
+                if (File.Exists(SettingsPath))
+                    json = File.ReadAllText(SettingsPath);
+            });
+            Current = json is null
+                ? new AppSettings()
+                : JsonSerializer.Deserialize(json, SettingsJsonContext.Default.AppSettings) ?? new AppSettings();
         }
         catch
         {
             Current = new AppSettings();
-            _loadFailed = File.Exists(SettingsPath);
+            // Elevated with a refused folder, don't touch it even to check.
+            _loadFailed = (!IsElevated || SupportsElevation) && File.Exists(SettingsPath);
         }
     }
 
@@ -50,26 +75,28 @@ public sealed class SettingsService
     {
         try
         {
-            Directory.CreateDirectory(SettingsDir);
-            if (_loadFailed)
-            {
-                // Elevated, a copy into this user-writable folder could be redirected onto a
-                // protected file with attacker-chosen content. Keep the original, skip the save.
-                if (IsElevated) return;
-                // Throws (and skips the save) if the original still can't be read.
-                File.Copy(SettingsPath, SettingsPath + ".bad", overwrite: true);
-                _loadFailed = false;
-            }
-            var json = JsonSerializer.Serialize(Current, SettingsJsonContext.Default.AppSettings);
-            // Write then rename, so a crash or power loss mid-write can't leave a truncated file.
-            var tmp = SettingsPath + ".tmp";
-            File.WriteAllText(tmp, json);
-            File.Move(tmp, SettingsPath, overwrite: true);
+            AsUser(SaveCore);
         }
         catch
         {
-            // Non-fatal — settings just won't persist
+            // Non-fatal: settings just won't persist
         }
+    }
+
+    private void SaveCore()
+    {
+        Directory.CreateDirectory(SettingsDir);
+        if (_loadFailed)
+        {
+            // Throws (and skips the save) if the original still can't be read.
+            File.Copy(SettingsPath, SettingsPath + ".bad", overwrite: true);
+            _loadFailed = false;
+        }
+        var json = JsonSerializer.Serialize(Current, SettingsJsonContext.Default.AppSettings);
+        // Write then rename, so a crash or power loss mid-write can't leave a truncated file.
+        var tmp = SettingsPath + ".tmp";
+        File.WriteAllText(tmp, json);
+        File.Move(tmp, SettingsPath, overwrite: true);
     }
 
     // Adds a process to the exclude list and saves, unless an existing entry already covers it.

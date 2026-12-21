@@ -1,10 +1,12 @@
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Security;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
 using System.Xml.Linq;
+using Microsoft.Win32.SafeHandles;
 
 namespace WindowBouncer.Services;
 
@@ -15,11 +17,112 @@ internal static class ElevationService
     // Passed by the scheduled task so a relaunched instance knows not to redirect again.
     public const string FromTaskArg = "/FROMTASK";
 
+    // Full path, so neither the current directory nor an HKCU App Paths entry can supply it.
+    private static readonly string SchtasksPath = Path.Combine(Environment.SystemDirectory, "schtasks.exe");
+
     public static bool IsElevated()
     {
         using var identity = WindowsIdentity.GetCurrent();
         return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
     }
+
+    // USER-RIGHTS FILE ACCESS
+    // Any same-user process can start the elevated instance through the task, and can swap a
+    // folder it owns for a junction or symlink, turning an elevated write there into an admin
+    // write to any file. RunAsUser runs action impersonating a copy of this process's token with
+    // the admin groups deny-only, no privileges and medium integrity, so files are reached with
+    // the user's own rights. Returns false, without running action, if that token can't be made.
+    public static unsafe bool RunAsUser(Action action)
+    {
+        using var self = WindowsIdentity.GetCurrent(
+            TokenAccessLevels.Duplicate | TokenAccessLevels.Query | TokenAccessLevels.AdjustDefault);
+
+        // UAC filters more than Administrators (Domain Admins, Backup Operators and others): deny
+        // every group the linked unelevated token lacks. With no linked token (UAC off), deny
+        // Administrators alone.
+        var deny = new HashSet<SecurityIdentifier> { new(WellKnownSidType.BuiltinAdministratorsSid, null) };
+        if (LinkedTokenGroups(self) is { } unelevated)
+            foreach (var g in self.Groups ?? [])
+                if (g is SecurityIdentifier s && !unelevated.Contains(s))
+                    deny.Add(s);
+
+        // Pinned SIDs: the deny list, then the medium integrity label, then the user (owner).
+        var sids = deny.Append(new SecurityIdentifier("S-1-16-8192")).Append(self.User!)
+            .Select(SidBytes).Select(b => GCHandle.Alloc(b, GCHandleType.Pinned)).ToArray();
+        SafeAccessTokenHandle token;
+        try
+        {
+            var denyList = sids[..deny.Count].Select(h => new SidAndAttributes { Sid = h.AddrOfPinnedObject() }).ToArray();
+            if (!CreateRestrictedToken(self.AccessToken, DisableMaxPrivilege, (uint)denyList.Length, denyList, 0, 0, 0, 0, out token))
+                return false;
+            var label = new SidAndAttributes { Sid = sids[^2].AddrOfPinnedObject(), Attributes = SeGroupIntegrity };
+            // The default owner is Administrators, which is deny-only now.
+            var owner = sids[^1].AddrOfPinnedObject();
+            if (!SetTokenInformation(token, TokenIntegrityLevel, (nint)(&label), (uint)(sizeof(SidAndAttributes) + ((byte[])sids[^2].Target!).Length))
+                || !SetTokenInformation(token, TokenOwner, (nint)(&owner), (uint)sizeof(nint)))
+            {
+                token.Dispose();
+                return false;
+            }
+        }
+        finally
+        {
+            foreach (var h in sids) h.Free();
+        }
+
+        using (token)
+            WindowsIdentity.RunImpersonated(token, action);
+        return true;
+    }
+
+    // Enabled groups of the unelevated token linked to this elevated one, or null if there is none.
+    private static HashSet<SecurityIdentifier>? LinkedTokenGroups(WindowsIdentity self)
+    {
+        // TOKEN_LINKED_TOKEN is a single handle, so the out handle is the whole buffer.
+        if (!GetTokenInformation(self.AccessToken, TokenLinkedToken, out var linked, (uint)nint.Size, out _))
+        {
+            linked.Dispose();
+            return null;
+        }
+        using (linked)
+        using (var identity = new WindowsIdentity(linked.DangerousGetHandle()))
+            return identity.Groups?.OfType<SecurityIdentifier>().ToHashSet();
+    }
+
+    private static byte[] SidBytes(SecurityIdentifier sid)
+    {
+        var bytes = new byte[sid.BinaryLength];
+        sid.GetBinaryForm(bytes, 0);
+        return bytes;
+    }
+
+    private const uint DisableMaxPrivilege = 0x1;
+    private const uint SeGroupIntegrity = 0x20;
+    private const int TokenOwner = 4;
+    private const int TokenLinkedToken = 19;
+    private const int TokenIntegrityLevel = 25;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SidAndAttributes
+    {
+        public nint Sid;
+        public uint Attributes;
+    }
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CreateRestrictedToken(SafeAccessTokenHandle existingToken, uint flags,
+        uint disableSidCount, SidAndAttributes[] sidsToDisable, uint deletePrivilegeCount, nint privilegesToDelete,
+        uint restrictedSidCount, nint sidsToRestrict, out SafeAccessTokenHandle newToken);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetTokenInformation(SafeAccessTokenHandle token, int infoClass, nint info, uint length);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetTokenInformation(SafeAccessTokenHandle token, int infoClass,
+        out SafeAccessTokenHandle linkedToken, uint length, out uint returnLength);
 
     // Returns true only when a task named TaskName exists AND its arguments reference
     // this executable, preventing a malicious same-named task from being launched elevated.
@@ -33,7 +136,7 @@ internal static class ElevationService
 
             using var p = Process.Start(new ProcessStartInfo
             {
-                FileName = "schtasks.exe",
+                FileName = SchtasksPath,
                 Arguments = $"/query /tn \"{TaskName}\" /xml ONE",
                 UseShellExecute = false,
                 CreateNoWindow = true,
@@ -156,10 +259,23 @@ internal static class ElevationService
     // or registration fails.
     public static bool RegisterTask(string exePath, bool startWithWindows)
     {
-        if (!IsInstallLocationProtected(exePath))
+        // cmd expands %...% even inside quotes, so a '%' in the path would let a user-defined
+        // variable inject commands into the elevated task (see TASK XML).
+        if (exePath.Contains('%') || !IsInstallLocationProtected(exePath))
             return false;
 
-        var xmlPath = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        // Elevated, %TEMP% comes from HKCU, and a junction in it could be repointed between our
+        // write and schtasks' read. Use the admin-only SystemTemp there, or Windows\Temp on builds
+        // without it, where users can't list the folder or touch files they didn't create.
+        var tempDir = Path.GetTempPath();
+        if (IsElevated())
+        {
+            var windows = Path.GetDirectoryName(Environment.SystemDirectory)!;
+            tempDir = Path.Combine(windows, "SystemTemp");
+            if (!Directory.Exists(tempDir))
+                tempDir = Path.Combine(windows, "Temp");
+        }
+        var xmlPath = Path.Combine(tempDir, Path.GetRandomFileName());
         try
         {
             var bytes = Encoding.Unicode.GetPreamble()
@@ -179,7 +295,7 @@ internal static class ElevationService
 
             using var p = Process.Start(new ProcessStartInfo
             {
-                FileName = "schtasks.exe",
+                FileName = SchtasksPath,
                 Arguments = $"/create /tn \"{TaskName}\" /xml \"{xmlPath}\" /f",
                 UseShellExecute = true,
                 Verb = "runas",
@@ -201,7 +317,7 @@ internal static class ElevationService
         {
             using var p = Process.Start(new ProcessStartInfo
             {
-                FileName = "schtasks.exe",
+                FileName = SchtasksPath,
                 Arguments = $"/delete /tn \"{TaskName}\" /f",
                 UseShellExecute = false,
                 CreateNoWindow = true
@@ -218,7 +334,7 @@ internal static class ElevationService
         {
             using var p = Process.Start(new ProcessStartInfo
             {
-                FileName = "schtasks.exe",
+                FileName = SchtasksPath,
                 Arguments = $"/run /tn \"{TaskName}\"",
                 UseShellExecute = false,
                 CreateNoWindow = true
@@ -234,10 +350,12 @@ internal static class ElevationService
     // The task runs with the user's environment, which any same-user process can set through
     // HKCU\Environment. Before starting the exe, clear the .NET runtime variables that load code
     // (profilers, diagnostic ports, custom GC, extra deps), turn runtime diagnostics off, and pin
-    // PATH to the system folders. /d on cmd already skips the user's AutoRun.
+    // PATH to the system folders. /d skips the user's AutoRun. /e:on and /v:off override HKCU
+    // EnableExtensions (without extensions every quoted set below fails silently) and
+    // DelayedExpansion (which would expand !...! in the path).
     // The command line must never contain '%': cmd expands %...% before running anything, and a
     // user-defined variable whose name matches the text between two '%' would inject commands.
-    // ponytail: known-vector list, not exhaustive; extend it if the runtime adds new load knobs.
+    // Known-vector list, not exhaustive; extend it if the runtime adds new load knobs.
     private static readonly string[] ClearedVariables =
     [
         "DOTNET_STARTUP_HOOKS", "DOTNET_ADDITIONAL_DEPS",
@@ -281,7 +399,7 @@ internal static class ElevationService
         // instead of failing on every fire. Runs elevated, so schtasks /delete needs no UAC.
         var appArgs = FromTaskArg + (startWithWindows ? " /NOUI" : string.Empty);
         var cmdLine =
-            $"""/d /c {ScrubEnvironment} & if exist "{exePath}" ( start "" "{exePath}" {appArgs} ) else ( schtasks /delete /tn "{TaskName}" /f )""";
+            $"""/d /e:on /v:off /c {ScrubEnvironment} & if exist "{exePath}" ( start "" "{exePath}" {appArgs} ) else ( "{SchtasksPath}" /delete /tn "{TaskName}" /f )""";
         var escapedCmdLine = SecurityElement.Escape(cmdLine)!;
         var cmdExe = SecurityElement.Escape(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "cmd.exe"))!;
 

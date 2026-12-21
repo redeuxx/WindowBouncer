@@ -28,11 +28,15 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     public partial bool RunAsAdmin { get; set; }
 
-    // Run as admin is only offered when non-admins can't replace the exe (see ElevationService).
-    public bool CanRunAsAdmin { get; } = ElevationService.IsInstallLocationProtected(Environment.ProcessPath);
+    // Run as admin is only offered when non-admins can't replace the exe (see ElevationService)
+    // and an elevated instance can use the settings folder (see SettingsService).
+    public bool CanRunAsAdmin { get; } =
+        SettingsService.SupportsElevation && ElevationService.IsInstallLocationProtected(Environment.ProcessPath);
 
     public string RunAsAdminHint => CanRunAsAdmin
         ? "Registers a scheduled task that runs the app elevated. Requires one-time UAC approval."
+        : !SettingsService.SupportsElevation
+        ? "Unavailable: your settings folder isn't on a drive letter path (for example, it's on a network share), and WindowBouncer doesn't use such a folder while running as administrator."
         : "Unavailable: WindowBouncer is installed in a folder your account can write to, so an elevated task would let any program gain admin rights. It needs a folder only administrators can modify, such as Program Files.";
 
     [ObservableProperty]
