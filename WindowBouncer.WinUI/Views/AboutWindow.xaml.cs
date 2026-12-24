@@ -4,10 +4,8 @@ using System.Reflection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Windowing;
-using Windows.Graphics;
 using WinRT.Interop;
 using WindowBouncer.Services;
-using WindowBouncer.Win32;
 
 namespace WindowBouncer.Views;
 
@@ -37,9 +35,7 @@ public sealed partial class AboutWindow : Window
             op.IsResizable = false;
         }
 
-        var dpi = NativeMethods.GetDpiForWindow(hwnd);
-        var scale = dpi == 0 ? 1.0 : dpi / 96.0;
-        appWindow.Resize(new SizeInt32 { Width = (int)(380 * scale), Height = (int)(468 * scale) });
+        appWindow.Resize(WindowSizing.Scale(hwnd, appWindow, 380, 468));
 
         if (Content is FrameworkElement root)
             root.RequestedTheme = ThemeService.CurrentIsDark ? ElementTheme.Dark : ElementTheme.Light;

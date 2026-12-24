@@ -1,7 +1,6 @@
 using System;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Windowing;
-using Windows.Graphics;
 using WinRT.Interop;
 using WindowBouncer.Services;
 using WindowBouncer.ViewModels;
@@ -30,7 +29,7 @@ public sealed partial class SettingsWindow : Window
                 AppContext.BaseDirectory, "Resources", "appicon.ico"));
         }
         catch { }
-        appWindow.Resize(new SizeInt32 { Width = 540, Height = 560 });
+        appWindow.Resize(WindowSizing.Scale(hwnd, appWindow, 540, 560));
 
         if (appWindow.Presenter is OverlappedPresenter presenter)
         {

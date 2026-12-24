@@ -13,7 +13,7 @@ public sealed partial class MainWindow : Window
 {
     public MainViewModel ViewModel { get; }
 
-    // First-launch outer size, in physical pixels (same units as AppWindow.Resize).
+    // First-launch outer size at 100% display scaling.
     // Also the minimum: any narrower hides the list columns, and any shorter leaves
     // little more than the title bar.
     private const int DefaultWidth = 620;
@@ -41,15 +41,13 @@ public sealed partial class MainWindow : Window
         catch { }
 
         if (appWindow.Presenter is OverlappedPresenter presenter)
-        {
-            presenter.PreferredMinimumWidth = DefaultWidth;
-            presenter.PreferredMinimumHeight = DefaultHeight;
             presenter.IsMaximizable = false;
-        }
 
-        appWindow.Resize(new SizeInt32 { Width = DefaultWidth, Height = DefaultHeight });
-
+        // Move to the primary display first: its DPI decides the size.
         var work = DisplayArea.Primary.WorkArea;
+        appWindow.Move(new PointInt32(work.X, work.Y));
+        UpdateMinimumSize(hwnd, appWindow);
+        appWindow.Resize(WindowSizing.Scale(hwnd, appWindow, DefaultWidth, DefaultHeight));
         appWindow.Move(new PointInt32(
             work.X + (work.Width  - appWindow.Size.Width)  / 2,
             work.Y + (work.Height - appWindow.Size.Height) / 2));
@@ -57,10 +55,34 @@ public sealed partial class MainWindow : Window
         appWindow.Closing += OnAppWindowClosing;
 
         if (Content is FrameworkElement root)
+        {
             root.RequestedTheme = ThemeService.CurrentIsDark ? ElementTheme.Dark : ElementTheme.Light;
+            // Also raised when the window moves to a display with another scaling.
+            root.Loaded += (_, _) => root.XamlRoot.Changed += (_, _) => UpdateMinimumSize(hwnd, appWindow);
+        }
         ThemeService.ApplyTitleBar(hwnd);
 
         View.ViewModel = ViewModel;
+    }
+
+    private static void UpdateMinimumSize(nint hwnd, AppWindow appWindow)
+    {
+        var size = WindowSizing.Scale(hwnd, appWindow, DefaultWidth, DefaultHeight);
+        if (appWindow.Presenter is not OverlappedPresenter presenter
+            || (presenter.PreferredMinimumWidth == size.Width && presenter.PreferredMinimumHeight == size.Height))
+            return;
+
+        var (oldWidth, oldHeight) = (presenter.PreferredMinimumWidth, presenter.PreferredMinimumHeight);
+        presenter.PreferredMinimumWidth = size.Width;
+        presenter.PreferredMinimumHeight = size.Height;
+
+        // On the way to a display with lower scaling, the old minimum kept the window from
+        // shrinking along. Undo that.
+        var current = appWindow.Size;
+        var width = current.Width == oldWidth ? Math.Min(oldWidth.Value, size.Width) : current.Width;
+        var height = current.Height == oldHeight ? Math.Min(oldHeight.Value, size.Height) : current.Height;
+        if (width != current.Width || height != current.Height)
+            appWindow.Resize(new SizeInt32(width, height));
     }
 
     public Task InitializeAsync() => ViewModel.RefreshAsync();
@@ -114,6 +136,8 @@ public sealed partial class MainWindow : Window
 
         appWindow.Show();
         Activate();
-        _ = ViewModel.RefreshAsync();
+        // While a close is running, its own refresh at the end updates the list.
+        if (ViewModel.RefreshCommand.CanExecute(null))
+            ViewModel.RefreshCommand.Execute(null);
     }
 }
