@@ -34,20 +34,15 @@ public sealed partial class MainView : UserControl
 
         if (e.OldValue is MainViewModel oldVm)
         {
-            oldVm.Windows.CollectionChanged -= view.OnWindowsChanged;
-            oldVm.PropertyChanged           -= view.OnViewModelPropertyChanged;
+            oldVm.PropertyChanged -= view.OnViewModelPropertyChanged;
         }
 
         if (e.NewValue is MainViewModel newVm)
         {
-            newVm.Windows.CollectionChanged += view.OnWindowsChanged;
-            newVm.PropertyChanged           += view.OnViewModelPropertyChanged;
+            newVm.PropertyChanged += view.OnViewModelPropertyChanged;
             view.UpdateSelectAllHeader();
         }
     }
-
-    private void OnWindowsChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
-        => UpdateSelectAllHeader();
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -62,15 +57,9 @@ public sealed partial class MainView : UserControl
     {
         if (ViewModel is null) return;
 
-        if (ViewModel.Windows.Count == 0)
-        {
-            SelectAllHeader.IsChecked = false;
-            return;
-        }
-
         if (ViewModel.SelectedCount == 0)
             SelectAllHeader.IsChecked = false;
-        else if (ViewModel.SelectedCount == ViewModel.Windows.Count)
+        else if (ViewModel.SelectedCount == ViewModel.TotalCount)
             SelectAllHeader.IsChecked = true;
         else
             SelectAllHeader.IsChecked = null;

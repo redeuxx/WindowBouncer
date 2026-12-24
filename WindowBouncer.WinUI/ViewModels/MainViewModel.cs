@@ -72,7 +72,8 @@ public sealed partial class MainViewModel : ObservableObject
             var f = FilterText;
             source = source.Where(w =>
                 w.Title.Contains(f, StringComparison.OrdinalIgnoreCase)
-                || w.ProcessName.Contains(f, StringComparison.OrdinalIgnoreCase));
+                || w.ProcessName.Contains(f, StringComparison.OrdinalIgnoreCase)
+                || w.ProcessId.ToString().Contains(f.Trim()));
         }
 
         foreach (var item in source)
