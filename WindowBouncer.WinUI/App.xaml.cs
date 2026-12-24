@@ -187,6 +187,10 @@ public partial class App : Application
                 ElevationService.UnregisterTask();
                 DisableRunAsAdmin();
             }
+            else
+            {
+                ElevationService.UpdateTask(Settings.Current.StartWithWindows);
+            }
             return false;
         }
 

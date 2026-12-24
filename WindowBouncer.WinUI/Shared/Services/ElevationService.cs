@@ -126,13 +126,25 @@ internal static class ElevationService
 
     // Returns true only when a task named TaskName exists AND its arguments reference
     // this executable, preventing a malicious same-named task from being launched elevated.
-    public static bool IsTaskRegistered()
+    public static bool IsTaskRegistered() => RegisteredTaskArguments() is not null;
+
+    // Tasks registered by an older version keep that version's command line, without variables
+    // cleared since. Rewrite an outdated one. Call only when elevated: it needs no UAC prompt then.
+    public static void UpdateTask(bool startWithWindows)
+    {
+        if (RegisteredTaskArguments() is { } current
+            && !string.Equals(current, BuildTaskArguments(Environment.ProcessPath!, startWithWindows), StringComparison.OrdinalIgnoreCase))
+            RegisterTask(Environment.ProcessPath!, startWithWindows);
+    }
+
+    // The arguments of the task that launches this executable, or null if there is none.
+    private static string? RegisteredTaskArguments()
     {
         try
         {
             var exePath = Environment.ProcessPath;
             if (string.IsNullOrEmpty(exePath))
-                return false;
+                return null;
 
             using var p = Process.Start(new ProcessStartInfo
             {
@@ -144,19 +156,19 @@ internal static class ElevationService
                 RedirectStandardError = true
             });
 
-            if (p is null) return false;
+            if (p is null) return null;
             var xml = p.StandardOutput.ReadToEnd();
             p.WaitForExit();
 
             if (p.ExitCode != 0)
-                return false;
+                return null;
 
             // Empty or malformed XML throws here and lands in the catch below.
             XNamespace ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
-            return XDocument.Parse(xml).Descendants(ns + "Arguments").FirstOrDefault()?.Value
-                .Contains(exePath, StringComparison.OrdinalIgnoreCase) == true;
+            var arguments = XDocument.Parse(xml).Descendants(ns + "Arguments").FirstOrDefault()?.Value;
+            return arguments?.Contains(exePath, StringComparison.OrdinalIgnoreCase) == true ? arguments : null;
         }
-        catch { return false; }
+        catch { return null; }
     }
 
     // INSTALL LOCATION CHECK
@@ -348,24 +360,41 @@ internal static class ElevationService
     // TASK XML
 
     // The task runs with the user's environment, which any same-user process can set through
-    // HKCU\Environment. Before starting the exe, clear the .NET runtime variables that load code
-    // (profilers, diagnostic ports, custom GC, extra deps), turn runtime diagnostics off, and pin
-    // PATH to the system folders. /d skips the user's AutoRun. /e:on and /v:off override HKCU
-    // EnableExtensions (without extensions every quoted set below fails silently) and
-    // DelayedExpansion (which would expand !...! in the path).
+    // HKCU\Environment. Before starting the exe, clear the .NET variables that load code (profilers,
+    // diagnostic ports, custom GC, extra deps, app-local ICU) or write a file to a path of the
+    // user's choice (host and event traces, JIT output, dumps), and turn runtime diagnostics off,
+    // which alone doesn't stop those writes. Pin PATH and the system folder variables too: the
+    // .NET host loads assemblies from ProgramFiles(x86)\coreservicing before the app's own folder,
+    // and creates marker files under ProgramData.
+    // /d skips the user's AutoRun. /e:on and /v:off override HKCU EnableExtensions (without
+    // extensions every quoted set below fails silently) and DelayedExpansion (which would expand
+    // !...! in the path).
     // The command line must never contain '%': cmd expands %...% before running anything, and a
     // user-defined variable whose name matches the text between two '%' would inject commands.
-    // Known-vector list, not exhaustive; extend it if the runtime adds new load knobs.
+    // Known-vector list, not exhaustive; extend it if the runtime adds new load or output knobs.
+    // The runtime reads each of its settings with a DOTNET_ and a COMPlus_ prefix.
+    private static readonly string[] RuntimeSettings =
+    [
+        "DiagnosticPorts", "DefaultDiagnosticPortSuspend", "EnableDiagnostics",
+        "GCName", "GCPath", "AltJit", "AltJitName",
+        "EnableEventPipe", "EventPipeOutputPath", "EventPipeConfig",
+        "JitStdOutFile", "StressLog", "StressLogFilename",
+        "DbgEnableMiniDump", "DbgMiniDumpName",
+        "JitTimeLogFile", "JitTimeLogCsv", "JitFuncInfoLogFile", "JitMeasureNowayAssertFile",
+        "ReadyToRunLogFile", "MultiCoreJitProfile", "GCGenAnalysisGen", "NativeImageSearchPaths",
+        "PerfMapEnabled", "PerfMapJitDumpPath", "WritePGOData", "PGODataPath",
+    ];
+
     private static readonly string[] ClearedVariables =
     [
-        "DOTNET_STARTUP_HOOKS", "DOTNET_ADDITIONAL_DEPS",
+        "DOTNET_STARTUP_HOOKS", "DOTNET_ADDITIONAL_DEPS", "DOTNET_SHARED_STORE",
+        "CORECLR_ENABLE_NOTIFICATION_PROFILERS", "CORECLR_NOTIFICATION_PROFILERS", "CORECLR_NOTIFICATION_PROFILERS_64",
         "CORECLR_ENABLE_PROFILING", "CORECLR_PROFILER", "CORECLR_PROFILER_PATH",
         "CORECLR_PROFILER_PATH_32", "CORECLR_PROFILER_PATH_64", "CORECLR_PROFILER_PATH_ARM64",
         "COR_ENABLE_PROFILING", "COR_PROFILER", "COR_PROFILER_PATH",
-        "DOTNET_DiagnosticPorts", "COMPlus_DiagnosticPorts",
-        "DOTNET_DefaultDiagnosticPortSuspend", "COMPlus_DefaultDiagnosticPortSuspend",
-        "DOTNET_GCName", "COMPlus_GCName", "DOTNET_GCPath", "COMPlus_GCPath",
-        "COMPlus_EnableDiagnostics",
+        "DOTNET_HOST_TRACE", "DOTNET_HOST_TRACEFILE", "COREHOST_TRACE", "COREHOST_TRACEFILE",
+        "DOTNET_SYSTEM_GLOBALIZATION_APPLOCALICU",
+        .. RuntimeSettings.SelectMany(s => new[] { "DOTNET_" + s, "COMPlus_" + s }),
     ];
 
     private static string ScrubEnvironment
@@ -375,8 +404,21 @@ internal static class ElevationService
             var sys = Environment.GetFolderPath(Environment.SpecialFolder.System);
             var win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
             var clears = string.Join(" & ", ClearedVariables.Select(v => $"set \"{v}=\""));
-            return $"{clears} & set \"DOTNET_EnableDiagnostics=0\" & set \"PATH={sys};{win};{sys}\\Wbem\"";
+            var pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            var pf86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+            var pd = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+            return $"{clears} & set \"DOTNET_EnableDiagnostics=0\" & set \"PATH={sys};{win};{sys}\\Wbem\""
+                + $" & set \"SystemRoot={win}\" & set \"windir={win}\" & set \"ProgramFiles={pf}\" & set \"ProgramFiles(x86)={pf86}\" & set \"ProgramData={pd}\"";
         }
+    }
+
+    private static string BuildTaskArguments(string exePath, bool startWithWindows)
+    {
+        // SELF-HEALING ACTION
+        // If the target exe is missing (e.g. MSIX uninstall, manual move), delete the task
+        // instead of failing on every fire. Runs elevated, so schtasks /delete needs no UAC.
+        var appArgs = FromTaskArg + (startWithWindows ? " /NOUI" : string.Empty);
+        return $"""/d /e:on /v:off /c {ScrubEnvironment} & if exist "{exePath}" ( start "" "{exePath}" {appArgs} ) else ( "{SchtasksPath}" /delete /tn "{TaskName}" /f )""";
     }
 
     private static string BuildTaskXml(string exePath, bool startWithWindows)
@@ -394,13 +436,7 @@ internal static class ElevationService
               """
             : "<Triggers/>";
 
-        // SELF-HEALING ACTION
-        // If the target exe is missing (e.g. MSIX uninstall, manual move), delete the task
-        // instead of failing on every fire. Runs elevated, so schtasks /delete needs no UAC.
-        var appArgs = FromTaskArg + (startWithWindows ? " /NOUI" : string.Empty);
-        var cmdLine =
-            $"""/d /e:on /v:off /c {ScrubEnvironment} & if exist "{exePath}" ( start "" "{exePath}" {appArgs} ) else ( "{SchtasksPath}" /delete /tn "{TaskName}" /f )""";
-        var escapedCmdLine = SecurityElement.Escape(cmdLine)!;
+        var escapedCmdLine = SecurityElement.Escape(BuildTaskArguments(exePath, startWithWindows))!;
         var cmdExe = SecurityElement.Escape(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "cmd.exe"))!;
 
         return $"""
