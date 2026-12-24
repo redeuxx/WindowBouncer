@@ -84,7 +84,7 @@ if (-not $SkipMsix) {
 
         $msixVersion = if ($version -match '^\d+\.\d+\.\d+$') { "$version.0" } else { $version }
         $manifest = Get-Content "$root\msix\AppxManifest.xml" -Raw
-        $manifest = $manifest -creplace 'Version="[\d.]+"', "Version=""$msixVersion"""
+        $manifest = $manifest -creplace '(?<!\w)Version="[\d.]+"', "Version=""$msixVersion"""
         $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
         [System.IO.File]::WriteAllText("$stagingDir\AppxManifest.xml", $manifest, $utf8NoBom)
 
