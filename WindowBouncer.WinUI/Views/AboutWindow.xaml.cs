@@ -42,7 +42,7 @@ public sealed partial class AboutWindow : Window
         ThemeService.ApplyTitleBar(hwnd);
 
         var version = Assembly.GetExecutingAssembly().GetName().Version;
-        VersionText.Text = $"Version {version?.Major}.{version?.Minor}.{version?.Build}";
+        VersionText.Text = $"Version {version?.ToString(version.Revision > 0 ? 4 : 3)}";
         BuildDateText.Text = $"Built {BuildInfo.BuildDate}";
 
         try
