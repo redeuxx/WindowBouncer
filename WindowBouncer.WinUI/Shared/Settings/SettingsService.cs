@@ -62,6 +62,10 @@ public sealed class SettingsService
             Current = json is null
                 ? new AppSettings()
                 : JsonSerializer.Deserialize(json, SettingsJsonContext.Default.AppSettings) ?? new AppSettings();
+            // A hand-edited null would otherwise crash every start.
+            Current.HotKeyCloseAll ??= new HotKeyConfig();
+            Current.ExcludedProcessNames = [.. (Current.ExcludedProcessNames ?? []).Where(e => e is not null)];
+            Current.ExcludedTitlePatterns = [.. (Current.ExcludedTitlePatterns ?? []).Where(e => e is not null)];
         }
         catch
         {

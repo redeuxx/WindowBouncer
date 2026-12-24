@@ -184,7 +184,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         if (RunAsAdmin && ElevationService.RegisterTask(Environment.ProcessPath ?? string.Empty, StartWithWindows))
         {
             // The task now handles autostart; drop the Run key only once it exists.
-            RemoveRegistryStartup();
+            SetRegistryStartup(false);
         }
         else
         {
@@ -211,8 +211,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         try
         {
-            using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
-            if (key is null) return;
+            // The Run key can be missing in a new user profile.
+            using var key = Registry.CurrentUser.CreateSubKey(RunKey);
 
             if (enable)
             {
@@ -223,16 +223,6 @@ public sealed partial class SettingsViewModel : ObservableObject
             {
                 key.DeleteValue(AppName, throwOnMissingValue: false);
             }
-        }
-        catch { }
-    }
-
-    private static void RemoveRegistryStartup()
-    {
-        try
-        {
-            using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
-            key?.DeleteValue(AppName, throwOnMissingValue: false);
         }
         catch { }
     }
