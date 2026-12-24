@@ -86,7 +86,6 @@ public sealed class TrayIconService : IDisposable
     }
 
     public void ShowMainWindow() => _mainWindow?.ShowFromTray();
-    public void HideMainWindow() => _mainWindow?.HideToTray();
 
     public void ShowNotification(string title, string message)
     {
@@ -108,18 +107,11 @@ public sealed class TrayIconService : IDisposable
             OnCreated(this, EventArgs.Empty);
     }
 
-    public void UpdateTooltip(int windowCount)
-        => _trayIcon.UpdateToolTip($"WindowBouncer \u2014 {windowCount} windows");
-
     private PopupMenu BuildContextMenu()
     {
         var menu = new PopupMenu();
 
-        var showHide = new PopupMenuItem("Show / Hide", (_, _) => RunOnUi(() =>
-        {
-            if (_mainWindow is null) return;
-            ShowMainWindow();
-        }));
+        var show = new PopupMenuItem("Show", (_, _) => RunOnUi(ShowMainWindow));
 
         var closeAll = new PopupMenuItem("Close All Windows", (_, _) => RunOnUi(async () =>
         {
@@ -134,7 +126,7 @@ public sealed class TrayIconService : IDisposable
 
         var exit = new PopupMenuItem("Exit", (_, _) => RunOnUi(App.Shutdown));
 
-        menu.Items.Add(showHide);
+        menu.Items.Add(show);
         menu.Items.Add(new PopupMenuSeparator());
         menu.Items.Add(closeAll);
         menu.Items.Add(new PopupMenuSeparator());
