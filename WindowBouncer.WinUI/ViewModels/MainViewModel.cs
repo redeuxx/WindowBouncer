@@ -161,9 +161,13 @@ public sealed partial class MainViewModel : ObservableObject
     private async void OnCloseItem(WindowItemViewModel item)
     {
         item.IsClosing = true;
-        await _windowService.CloseWindowAsync(item.Info);
+        if (!await _windowService.CloseWindowAsync(item.Info))
+        {
+            // Still open, e.g. asking to save changes: keep the row.
+            item.IsClosing = false;
+            return;
+        }
         Windows.Remove(item);
         RebuildFilter();
-        OnPropertyChanged(nameof(SelectedCount));
     }
 }

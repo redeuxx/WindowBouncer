@@ -7,6 +7,5 @@ public sealed record WindowInfo(
     string Title,
     string ProcessName,
     uint ProcessId,
-    bool IsMinimized,
     uint WindowProcessId
 );

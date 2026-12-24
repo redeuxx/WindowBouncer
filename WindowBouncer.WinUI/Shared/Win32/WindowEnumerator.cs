@@ -27,7 +27,6 @@ public static class WindowEnumerator
             // closing our own windows would shut the app down or discard open settings.
             if (string.Equals(processName, OwnProcessName, StringComparison.OrdinalIgnoreCase))
                 return true;
-            var isMinimized = NativeMethods.IsIconic(hWnd);
 
             // UWP apps (Settings, Calculator) draw inside a frame window that belongs to
             // ApplicationFrameHost. Name the app inside it, so the list and excludes show and
@@ -44,7 +43,7 @@ public static class WindowEnumerator
                 }
             }
 
-            windows.Add(new WindowInfo(hWnd, title, processName, appPid, isMinimized, pid));
+            windows.Add(new WindowInfo(hWnd, title, processName, appPid, pid));
             return true;
         }, 0);
 
@@ -85,7 +84,7 @@ public static class WindowEnumerator
         return found;
     }
 
-    private static string GetClassName(nint hWnd)
+    internal static string GetClassName(nint hWnd)
     {
         var sb = new StringBuilder(256);
         return NativeMethods.GetClassName(hWnd, sb, sb.Capacity) > 0 ? sb.ToString() : string.Empty;
@@ -118,7 +117,7 @@ public static class WindowEnumerator
         return true;
     }
 
-    private static bool IsCloaked(nint hWnd)
+    internal static bool IsCloaked(nint hWnd)
     {
         try
         {
@@ -147,7 +146,8 @@ public static class WindowEnumerator
     {
         try
         {
-            return Process.GetProcessById((int)pid).ProcessName;
+            using var process = Process.GetProcessById((int)pid);
+            return process.ProcessName;
         }
         catch
         {

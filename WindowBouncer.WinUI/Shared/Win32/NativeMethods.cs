@@ -39,7 +39,7 @@ internal static class NativeMethods
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool ShowWindow(nint hWnd, int nCmdShow);
+    public static extern bool IsWindowEnabled(nint hWnd);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -105,9 +105,6 @@ internal static class NativeMethods
     // WINDOW MESSAGES
     public const uint WM_CLOSE  = 0x0010;
     public const uint WM_HOTKEY = 0x0312;
-
-    // ShowWindow commands
-    public const int SW_RESTORE = 9;
 
     // GetWindowLongPtr indices
     public const int GWL_EXSTYLE = -20;
