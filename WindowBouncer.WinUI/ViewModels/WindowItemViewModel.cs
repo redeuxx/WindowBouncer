@@ -17,11 +17,9 @@ public sealed partial class WindowItemViewModel : ObservableObject
 
     public WindowInfo Info { get; }
 
-    public nint Handle      => Info.Handle;
     public string Title       => Info.Title;
     public string ProcessName => Info.ProcessName;
     public uint ProcessId    => Info.ProcessId;
-    public bool IsMinimized  => Info.IsMinimized;
 
     [ObservableProperty]
     public partial bool IsSelected { get; set; }
@@ -31,7 +29,9 @@ public sealed partial class WindowItemViewModel : ObservableObject
 
     private BitmapImage? _processIcon;
     private bool _iconLoaded;
+    private static readonly object IconLock = new();
 
+    // Null until the icon is loaded; the first read (when the row is realized) starts that.
     public BitmapImage? ProcessIcon
     {
         get
@@ -39,7 +39,7 @@ public sealed partial class WindowItemViewModel : ObservableObject
             if (!_iconLoaded)
             {
                 _iconLoaded = true;
-                _processIcon = LoadProcessIcon(Info.ProcessId);
+                _ = LoadProcessIconAsync();
             }
             return _processIcon;
         }
@@ -58,7 +58,32 @@ public sealed partial class WindowItemViewModel : ObservableObject
 
     partial void OnIsClosingChanged(bool value) => CloseCommand.NotifyCanExecuteChanged();
 
-    private static BitmapImage? LoadProcessIcon(uint pid)
+    private async Task LoadProcessIconAsync()
+    {
+        try
+        {
+            // Opening the process and reading its exe is slow enough to stall the list, so only
+            // the BitmapImage, which needs the UI thread, is made there.
+            var png = await Task.Run(() => ExtractIconPng(Info.ProcessId));
+            if (png is null) return;
+
+            using var stream = new InMemoryRandomAccessStream();
+            using (var writer = new DataWriter(stream))
+            {
+                writer.WriteBytes(png);
+                await writer.StoreAsync();
+                writer.DetachStream();
+            }
+            stream.Seek(0);
+            var image = new BitmapImage();
+            await image.SetSourceAsync(stream);
+            _processIcon = image;
+            OnPropertyChanged(nameof(ProcessIcon));
+        }
+        catch { }   // No icon, then.
+    }
+
+    private static byte[]? ExtractIconPng(uint pid)
     {
         try
         {
@@ -66,25 +91,17 @@ public sealed partial class WindowItemViewModel : ObservableObject
             var exePath = proc.MainModule?.FileName;
             if (exePath is null) return null;
 
-            using var icon = Icon.ExtractAssociatedIcon(exePath);
+            // Called in parallel, Windows can return the wrong default icon for an exe without one.
+            Icon? extracted;
+            lock (IconLock)
+                extracted = Icon.ExtractAssociatedIcon(exePath);
+            using var icon = extracted;
             if (icon is null) return null;
 
             using var bmp = icon.ToBitmap();
             using var ms  = new MemoryStream();
             bmp.Save(ms, System.Drawing.Imaging.ImageFormat.Png);
-            ms.Position = 0;
-
-            var bitmapImage = new BitmapImage();
-            using var stream = new InMemoryRandomAccessStream();
-            using (var writer = new DataWriter(stream))
-            {
-                writer.WriteBytes(ms.ToArray());
-                writer.StoreAsync().AsTask().GetAwaiter().GetResult();
-                writer.DetachStream();
-            }
-            stream.Seek(0);
-            bitmapImage.SetSource(stream);
-            return bitmapImage;
+            return ms.ToArray();
         }
         catch
         {
