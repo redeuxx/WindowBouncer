@@ -97,7 +97,7 @@
                                TextWrapping="Wrap"
                                FontSize="11"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                               Text="Click 'Set', then press your desired key combination. It must include Ctrl, Alt or Win (F13-F24 also work alone)."/>
+                               Text="Click 'Set', then press your desired key combination. It must include Ctrl, Alt, or Win (F13-F24 also work alone)."/>
                 </StackPanel>
 
                 <!-- EXCLUDE -->
@@ -134,7 +134,7 @@
                         </Grid>
                     </Grid>
 
-                    <TextBlock Grid.Row="2" Text="EXCLUDED TITLE PATTERNS (substring match)" Style="{StaticResource SectionHeaderStyle}"/>
+                    <TextBlock Grid.Row="2" Text="EXCLUDED TITLE PATTERNS (part of the title, or wildcards * and ?)" Style="{StaticResource SectionHeaderStyle}"/>
 
                     <Grid Grid.Row="3" RowSpacing="6">
                         <Grid.RowDefinitions>

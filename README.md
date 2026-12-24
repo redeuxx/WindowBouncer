@@ -2,20 +2,20 @@
 
 Close all open windows from the system tray or a global hotkey.
 
-WindowBouncer sits in your system tray and gives you a single click (or keypress) to dismiss every open window on the desktop — useful for clearing your screen before a presentation, screenshare, or just a clean break.
+WindowBouncer sits in your system tray and gives you a single click (or keypress) to dismiss every open window on the desktop - useful for clearing your screen before a presentation, screenshare, or just a clean break.
 
 ## Features
 
-- **Close All** — send WM_CLOSE to every visible window at once, with automatic dismissal of blocking confirmation dialogs
-- **Selective close** — check individual rows and close only the ones you want
-- **Global hotkey** — trigger Close All from any app without switching focus
-- **System tray** — runs quietly in the background; double-click to show, right-click for the context menu
-- **Minimize to tray** — closing the main window hides it rather than exiting (configurable)
-- **Window filter** — type to narrow the list by title, process name, or PID
-- **Exclusions** — permanently exclude processes or title patterns from appearing in the list
+- **Close All** - send WM_CLOSE to every visible window at once. Apps that ask to save changes stay open so you can answer
+- **Selective close** - check individual rows and close only the ones you want
+- **Global hotkey** - trigger Close All from any app without switching focus
+- **System tray** - runs quietly in the background; double-click to show, right-click for the context menu
+- **Minimize to tray** - closing the main window hides it rather than exiting (configurable)
+- **Window filter** - type to narrow the list by title, process name, or PID
+- **Exclusions** - permanently exclude processes or title patterns from appearing in the list
 - **Light / Dark / System theme**
-- **Start with Windows** — optional autostart via registry or, when elevated, a scheduled task
-- **Run as admin** — elevates via a pre-registered scheduled task so UAC prompts are avoided on launch. Only available when WindowBouncer lives in a folder only administrators can modify (e.g. Program Files or the MSIX package), since the task would otherwise let any program gain admin rights
+- **Start with Windows** - optional autostart via registry or, when elevated, a scheduled task
+- **Run as admin** - elevates via a pre-registered scheduled task so UAC prompts are avoided on launch. Only available when WindowBouncer lives in a folder only administrators can modify (e.g. Program Files or the MSIX package), since the task would otherwise let any program gain admin rights
 
 ## Requirements
 
@@ -32,7 +32,7 @@ Settings are stored in `%APPDATA%\WindowBouncer\settings.json` and are preserved
 
 | Action | How |
 |--------|-----|
-| Show / hide main window | Double-click tray icon |
+| Show main window | Double-click tray icon, or tray menu → **Show** |
 | Close all windows | Tray menu → **Close All Windows**, or configured hotkey |
 | Close selected windows | Check rows in the list → **Close Selected** |
 | Close one window | Click the **×** button on any row |
@@ -56,18 +56,19 @@ Settings are stored in `%APPDATA%\WindowBouncer\settings.json` and are preserved
 ## CLI Flags
 
 ```
-WindowBouncer.exe [/NOUI] [/CLOSE] [/REGISTERSTARTUP]
+WindowBouncer.exe [/NOUI] [/CLOSE] [/REGISTERSTARTUP [/QUIT]]
 ```
 
 | Flag | Effect |
 |------|--------|
 | `/NOUI` | Start without showing the main window (tray only) |
-| `/CLOSE` | Close all open windows silently and exit — no UI shown |
-| `/REGISTERSTARTUP` | Silently register the application to start with Windows at login |
+| `/CLOSE` | Close all open windows silently and exit - no UI shown |
+| `/REGISTERSTARTUP` | Register the application to start with Windows at login, then start normally. Does nothing if WindowBouncer is already running |
+| `/QUIT` | Exit right after `/REGISTERSTARTUP` instead of starting the app |
 
 ## Building
 
-Prerequisites: .NET 10 SDK, [Inno Setup 6](https://jrsoftware.org/isinfo.php) (for the EXE installer), [Windows SDK](https://developer.microsoft.com/en-us/windows/downloads/windows-sdk/) (for the MSIX — provides `makeappx.exe`).
+Prerequisites: .NET 10 SDK, [Inno Setup 6](https://jrsoftware.org/isinfo.php) (for the EXE installer), [Windows SDK](https://developer.microsoft.com/en-us/windows/downloads/windows-sdk/) (for the MSIX - provides `makeappx.exe`).
 
 WindowBouncer is a WinUI 3 / Windows App SDK app. Both the EXE installer and the MSIX bundle the WindowsAppSDK runtime, so end users don't have to install it separately.
 
@@ -94,6 +95,6 @@ Output lands in `publish/`.
 
 WindowBouncer does not collect or transmit any data. The only files it writes are:
 
-- `%APPDATA%\WindowBouncer\settings.json` — user preferences
-- `HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Run` — autostart entry (optional)
+- `%APPDATA%\WindowBouncer\settings.json` - user preferences
+- `HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Run` - autostart entry (optional)
 - A Windows Scheduled Task named `WindowBouncer` (optional, admin mode only)
