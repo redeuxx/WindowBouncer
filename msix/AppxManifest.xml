@@ -4,6 +4,14 @@
     - Identity/@Name        — must match your Partner Center app identity
     - Identity/@Publisher   — must match your Partner Center publisher CN= value
     - Version               — keep in sync with WindowBouncer.csproj <Version>
+
+  Also fix and test in an installed, signed package:
+    - Start with Windows: the app writes the HKCU Run key, but a packaged app's HKCU writes go to
+      a private copy that Windows doesn't read at sign-in, so the box looks ticked and nothing
+      starts. Declare a windows.startupTask extension here and use the StartupTask API when
+      packaged (SetRegistryStartup and IsStartupRegistered in SettingsViewModel.cs).
+    - Run as administrator: the scheduled task stores the exe path, and the WindowsApps folder
+      name contains the version, so an update leaves the task pointing at a missing exe.
 -->
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
