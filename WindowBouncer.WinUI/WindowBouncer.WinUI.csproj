@@ -44,6 +44,8 @@
     <PackageReference Include="Microsoft.WindowsAppSDK.AI" Version="2.7.*" ExcludeAssets="all" />
     <PackageReference Include="Microsoft.WindowsAppSDK.ML" Version="2.7.*" ExcludeAssets="all" />
     <PackageReference Include="Microsoft.Windows.AI.MachineLearning" Version="2.*" ExcludeAssets="all" />
+    <!-- Only MachineLearning needs this one. -->
+    <PackageReference Include="System.Numerics.Tensors" Version="*" ExcludeAssets="all" />
     <PackageReference Include="Microsoft.WindowsAppSDK.Search" Version="2.7.*" ExcludeAssets="all" />
     <PackageReference Include="Microsoft.WindowsAppSDK.Widgets" Version="2.7.*" ExcludeAssets="all" />
   </ItemGroup>
