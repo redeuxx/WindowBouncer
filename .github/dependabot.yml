@@ -4,3 +4,8 @@ updates:
     directory: "/WindowBouncer.WinUI"
     schedule:
       interval: "weekly"
+    # These packages pin each other's versions, so bumping one alone fails restore.
+    groups:
+      windows-app-sdk:
+        patterns:
+          - "Microsoft.WindowsAppSDK*"
