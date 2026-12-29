@@ -38,11 +38,12 @@
 
   <!-- The Microsoft.WindowsAppSDK metapackage (also pulled in by H.NotifyIcon.WinUI) brings the
        AI, ML, Search and Widgets components, about 45 MB the app never uses. Referencing them
-       directly with no assets keeps them out of the build. -->
+       directly with no assets keeps them out of the build. The WindowsAppSDK.* versions must match
+       the metapackage or restore fails; MachineLearning is versioned separately, so it floats. -->
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK.AI" Version="2.7.*" ExcludeAssets="all" />
     <PackageReference Include="Microsoft.WindowsAppSDK.ML" Version="2.7.*" ExcludeAssets="all" />
-    <PackageReference Include="Microsoft.Windows.AI.MachineLearning" Version="2.5.*" ExcludeAssets="all" />
+    <PackageReference Include="Microsoft.Windows.AI.MachineLearning" Version="2.*" ExcludeAssets="all" />
     <PackageReference Include="Microsoft.WindowsAppSDK.Search" Version="2.7.*" ExcludeAssets="all" />
     <PackageReference Include="Microsoft.WindowsAppSDK.Widgets" Version="2.7.*" ExcludeAssets="all" />
   </ItemGroup>
