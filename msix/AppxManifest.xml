@@ -22,7 +22,7 @@
   <Identity
     Name="WindowBouncer"
     Publisher="CN=YourPublisherName"
-    Version="1.0.4.1"
+    Version="1.0.5.0"
     ProcessorArchitecture="x64" />
 
   <Properties>
