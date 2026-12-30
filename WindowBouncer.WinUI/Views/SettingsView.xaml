@@ -33,6 +33,7 @@
                 <NavigationViewItem Tag="general"  Content="General"     IsSelected="True"/>
                 <NavigationViewItem Tag="hotkeys"  Content="Hotkeys"/>
                 <NavigationViewItem Tag="exclude"  Content="Exclude List"/>
+                <NavigationViewItem Tag="about"    Content="About"/>
             </NavigationView.MenuItems>
 
             <Grid Padding="20">
@@ -159,6 +160,28 @@
                         </Grid>
                     </Grid>
                 </Grid>
+
+                <!-- ABOUT -->
+                <StackPanel x:Name="AboutPane" Spacing="6" Visibility="Collapsed">
+                    <Image Source="ms-appx:///Resources/appicon.png"
+                           Width="72"
+                           Height="72"
+                           HorizontalAlignment="Left"
+                           Stretch="Uniform"
+                           AutomationProperties.Name="WindowBouncer"/>
+                    <TextBlock Text="WindowBouncer" FontSize="22" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="VersionText" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    <TextBlock x:Name="BuildDateText" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    <TextBlock TextWrapping="Wrap"
+                               Margin="0,8,0,0"
+                               Text="Close open windows from the system tray or with a global hotkey."/>
+                    <HyperlinkButton Padding="0" Margin="0,8,0,0"
+                                     NavigateUri="https://github.com/redeuxx/WindowBouncer"
+                                     Content="View project on GitHub"/>
+                    <HyperlinkButton Padding="0"
+                                     NavigateUri="https://github.com/redeuxx/WindowBouncer/issues"
+                                     Content="Submit suggestions/bug report"/>
+                </StackPanel>
 
             </Grid>
         </NavigationView>

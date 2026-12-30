@@ -3,7 +3,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
-using WindowBouncer.Services;
 using WindowBouncer.ViewModels;
 
 namespace WindowBouncer.Views;
@@ -105,16 +104,4 @@ public sealed partial class MainView : UserControl
     }
 
     private void Settings_Click(object sender, RoutedEventArgs e) => App.ShowSettings();
-
-    private void About_Click(object sender, RoutedEventArgs e)
-    {
-        if (AboutWindow.OpenInstance is not null)
-        {
-            AboutWindow.OpenInstance.Activate();
-            return;
-        }
-        var about = new AboutWindow();
-        OwnedDialog.CenterOver(about, App.MainAppWindow);
-        about.Activate();
-    }
 }

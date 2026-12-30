@@ -61,10 +61,6 @@
                         Click="Settings_Click"
                         ToolTipService.ToolTip="Open settings"
                         Content="Settings"/>
-                <Button Style="{StaticResource ToolbarButtonStyle}"
-                        Click="About_Click"
-                        ToolTipService.ToolTip="About WindowBouncer"
-                        Content="About"/>
             </StackPanel>
         </Border>
 

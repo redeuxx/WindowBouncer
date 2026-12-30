@@ -25,6 +25,10 @@ public sealed partial class SettingsView : UserControl
     public SettingsView()
     {
         InitializeComponent();
+
+        var version = typeof(SettingsView).Assembly.GetName().Version;
+        VersionText.Text = $"Version {version?.ToString(version.Revision > 0 ? 4 : 3)}";
+        BuildDateText.Text = $"Built {BuildInfo.BuildDate}";
     }
 
     private void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
@@ -34,6 +38,7 @@ public sealed partial class SettingsView : UserControl
         GeneralPane.Visibility = tag == "general" ? Visibility.Visible : Visibility.Collapsed;
         HotkeysPane.Visibility = tag == "hotkeys" ? Visibility.Visible : Visibility.Collapsed;
         ExcludePane.Visibility = tag == "exclude" ? Visibility.Visible : Visibility.Collapsed;
+        AboutPane.Visibility   = tag == "about"   ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void SetHotkey_Click(object sender, RoutedEventArgs e)

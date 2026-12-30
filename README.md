@@ -38,6 +38,7 @@ Settings are stored in `%APPDATA%\WindowBouncer\settings.json` and are preserved
 | Close one window | Click the **×** button on any row |
 | Exclude an app | Right-click a row (or press Shift+F10 on it) → **Exclude "&lt;process&gt;"**. Undo in **Settings** → **Exclude List** |
 | Configure settings | Tray menu → **Settings**, or main window toolbar → **Settings** |
+| See the version | **Settings** → **About** |
 | Refresh the window list | Toolbar → **Refresh**, or reopen the main window |
 
 ## Settings
